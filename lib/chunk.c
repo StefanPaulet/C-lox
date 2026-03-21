@@ -64,6 +64,20 @@ int addConstant(Chunk* chunk, Value value) {
     return chunk->constants.size - 1;
 }
 
+void writeConstant(Chunk* chunk, Value value, int line) {
+    int constant = addConstant(chunk, value);
+    if (constant < 256) {
+        writeChunk(chunk, OP_CONSTANT, line);
+        writeChunk(chunk, (uint8_t)constant, line);
+        return;
+    }
+    writeChunk(chunk, OP_LONG_CONSTANT, line);
+    //we encode it little endian
+    writeChunk(chunk, (uint8_t)(constant & 0xFF), line);
+    writeChunk(chunk, (uint8_t)(constant >> 8 & 0xFF), line);
+    writeChunk(chunk, (uint8_t)(constant >> 16 & 0xFF), line);
+}
+
 int getLine(Chunk const* chunk, int instructionIdx) {
     ChunkLine const* lineInfo = &chunk->lineInfo;
     int st = -1;

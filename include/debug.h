@@ -7,7 +7,7 @@
 
 #include "chunk.h"
 
-void disassembleChunk(Chunk* chunk, char const* name);
-int disassembleInstruction(Chunk* chunk, int offset);
+void disassembleChunk(Chunk const* chunk, char const* name);
+int disassembleInstruction(Chunk const* chunk, int offset);
 
 #endif //CLOX_DEBUG_H

@@ -5,16 +5,10 @@ int main(void) {
     Chunk chunk;
     initChunk(&chunk);
 
-    int constant = addConstant(&chunk, 1.2);
-    writeChunk(&chunk, OP_CONSTANT, 123);
-    writeChunk(&chunk, constant, 123);
+    for (int idx = 0; idx <= 256; ++idx) {
+        writeConstant(&chunk, idx * 2, 123 + idx);
+    }
 
-    writeChunk(&chunk, OP_RETURN, 124);
-    writeChunk(&chunk, OP_CONSTANT, 124);
-    writeChunk(&chunk, constant, 124);
-    writeChunk(&chunk, OP_RETURN, 124);
-
-    writeChunk(&chunk, OP_RETURN, 125);
     disassembleChunk(&chunk, "test chunk");
     freeChunk(&chunk);
     return 0;

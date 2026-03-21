@@ -19,6 +19,16 @@ static int constantInstruction(char const* name, Chunk const* chunk, int offset)
     return offset + 2;
 }
 
+static int longConstantInstruction(char const* name, Chunk const* chunk, int offset) {
+    int constant = chunk->code[offset + 1] |
+            (chunk->code[offset + 2] << 8) |
+            (chunk->code[offset + 3] << 16);
+    printf("%-16s %4d '", name, constant);
+    printValue(chunk->constants.values[constant]);
+    printf("'\n");
+    return offset + 4;
+}
+
 void disassembleChunk(Chunk const* chunk, char const* name) {
     printf("== %s ==\n", name);
 
@@ -42,6 +52,9 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
         }
         case OP_CONSTANT: {
             return constantInstruction("OP_CONSTANT", chunk, offset);
+        }
+        case OP_LONG_CONSTANT: {
+            return longConstantInstruction("OP_LONG_CONSTANT", chunk, offset);
         }
         default: {
             printf("Unknown opcode %d\n", instruction);
