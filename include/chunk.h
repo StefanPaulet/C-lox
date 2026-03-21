@@ -14,16 +14,32 @@ typedef enum {
 } OpCode;
 
 typedef struct {
+    int line;
+    int offset;
+} LineInfo;
+
+typedef struct {
+    int size;
+    int capacity;
+    LineInfo* lines;
+} ChunkLine;
+
+typedef struct {
     int size;
     int capacity;
     uint8_t* code;
     ValueArray constants;
-    int* lines;
+    ChunkLine lineInfo;
 } Chunk;
+
+void initChunkLine(ChunkLine* chunkLine);
+void writeChunkLine(ChunkLine* chunkLine, int line, int instructionIdx);
+void freeChunkLine(ChunkLine* chunkLine);
 
 void initChunk(Chunk* chunk);
 void writeChunk(Chunk* chunk, uint8_t byte, int line);
 void freeChunk(Chunk* chunk);
 int addConstant(Chunk* chunk, Value value);
+int getLine(Chunk const* chunk, int instructionIdx);
 
 #endif //CLOX_CHUNK_H

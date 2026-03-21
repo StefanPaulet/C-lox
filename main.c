@@ -9,7 +9,12 @@ int main(void) {
     writeChunk(&chunk, OP_CONSTANT, 123);
     writeChunk(&chunk, constant, 123);
 
-    writeChunk(&chunk, OP_RETURN, 123);
+    writeChunk(&chunk, OP_RETURN, 124);
+    writeChunk(&chunk, OP_CONSTANT, 124);
+    writeChunk(&chunk, constant, 124);
+    writeChunk(&chunk, OP_RETURN, 124);
+
+    writeChunk(&chunk, OP_RETURN, 125);
     disassembleChunk(&chunk, "test chunk");
     freeChunk(&chunk);
     return 0;

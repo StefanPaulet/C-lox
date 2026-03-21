@@ -11,7 +11,7 @@ static int simpleInstruction(char const* name, int offset) {
     return offset + 1;
 }
 
-static int constantInstruction(char const* name, Chunk* chunk, int offset) {
+static int constantInstruction(char const* name, Chunk const* chunk, int offset) {
     uint8_t constant = chunk->code[offset + 1];
     printf("%-16s %4d '", name, constant);
     printValue(chunk->constants.values[constant]);
@@ -19,7 +19,7 @@ static int constantInstruction(char const* name, Chunk* chunk, int offset) {
     return offset + 2;
 }
 
-void disassembleChunk(Chunk* chunk, char const* name) {
+void disassembleChunk(Chunk const* chunk, char const* name) {
     printf("== %s ==\n", name);
 
     for (int offset = 0; offset < chunk->size;) {
@@ -27,12 +27,12 @@ void disassembleChunk(Chunk* chunk, char const* name) {
     }
 }
 
-int disassembleInstruction(Chunk* chunk, int offset) {
+int disassembleInstruction(Chunk const* chunk, int offset) {
     printf("%04d ", offset);
-    if (offset > 0 && chunk->lines[offset] == chunk->lines[offset - 1]) {
+    if (offset > 0 && getLine(chunk, offset) == getLine(chunk, offset - 1)) {
         printf("    | ");
     } else {
-        printf("%4d ", chunk->lines[offset]);
+        printf("%4d ", getLine(chunk, offset));
     }
 
     uint8_t instruction = chunk->code[offset];
