@@ -5,5 +5,6 @@ set(CMAKE_C_STANDARD 23)
 
 add_executable(clox main.c lib/chunk.c lib/memory.c
     lib/debug.c
-    lib/value.c)
+    lib/value.c
+    lib/vm.c)
 target_include_directories(clox PUBLIC include)
