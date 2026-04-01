@@ -2,6 +2,7 @@
 // Created by stefan on 3/26/26.
 //
 
+#include "compiler.h"
 #include "debug.h"
 #include "vm.h"
 
@@ -88,8 +89,11 @@ Value pop() {
     return *vm.stackTop;
 }
 
-InterpretResult interpret(Chunk* chunk) {
-    vm.chunk = chunk;
-    vm.ip = vm.chunk->code;
-    return run();
+InterpretResult interpret(char const* source) {
+    compile(source);
+    return INTERPRET_OK;
+
+//    vm.chunk = chunk;
+//    vm.ip = vm.chunk->code;
+//    return run();
 }
