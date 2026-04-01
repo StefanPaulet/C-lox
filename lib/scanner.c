@@ -10,6 +10,7 @@ typedef struct {
     const char* start;
     const char* current;
     int line;
+    bool inString;
 } Scanner;
 
 Scanner scanner;
@@ -85,6 +86,10 @@ static void skipWhitespace() {
 static Token string() {
     while (peek() != '"' && !isAtEnd()) {
         if (peek() == '\n') ++scanner.line;
+        if (peek() == '$') {
+            scanner.inString = true;
+            return makeToken(TOKEN_STRING_INTERPOLATION);
+        }
         advance();
     }
     if (isAtEnd()) return errorToken("Unterminated string");
@@ -174,7 +179,13 @@ Token scanToken() {
         case '(': return makeToken(TOKEN_LEFT_PAREN);
         case ')': return makeToken(TOKEN_RIGHT_PAREN);
         case '{': return makeToken(TOKEN_LEFT_BRACE);
-        case '}': return makeToken(TOKEN_RIGHT_BRACE);
+        case '}': {
+            if (scanner.inString) {
+                scanner.start = scanner.current;
+                return string();
+            }
+            return makeToken(TOKEN_RIGHT_BRACE);
+        }
         case ';': return makeToken(TOKEN_SEMICOLON);
         case ',': return makeToken(TOKEN_COMMA);
         case '.': return makeToken(TOKEN_DOT);
@@ -191,6 +202,10 @@ Token scanToken() {
         case '>':
             return makeToken(match('=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
         case '"': return string();
+        case '$': {
+            if (!match('{')) return errorToken("Interpolation must begin with a '{'");
+            return scanToken();
+        }
         default:
             break;
     }
@@ -202,4 +217,5 @@ void initScanner(char const* source) {
     scanner.start = source;
     scanner.current = source;
     scanner.line = 1;
+    scanner.inString = false;
 }
