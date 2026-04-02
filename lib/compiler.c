@@ -20,6 +20,7 @@ typedef struct {
 typedef enum {
     PREC_NONE,
     PREC_ASSIGNMENT,  // =
+    PREC_TERNARY,     // ?:
     PREC_OR,          // or
     PREC_AND,         // and
     PREC_EQUALITY,    // == !=
@@ -138,6 +139,14 @@ static void expression() {
     parsePrecedence(PREC_ASSIGNMENT);
 }
 
+static void ternary() {
+    parsePrecedence(PREC_ASSIGNMENT);
+    consume(TOKEN_COLON, "Expect ':' after the true branch of conditional operator");
+    parsePrecedence(PREC_ASSIGNMENT);
+
+    emitByte(OP_TERNARY);
+}
+
 static void binary() {
     TokenType operatorType = parser.previous.type;
     ParseRule* rule = getRule(operatorType);
@@ -190,12 +199,14 @@ ParseRule rules[] = {
         [TOKEN_STAR]          = {nullptr,     binary,    PREC_FACTOR},
         [TOKEN_BANG]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_BANG_EQUAL]    = {nullptr,     nullptr,   PREC_NONE},
-        [TOKEN_EQUAL]         = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_EQUAL]         = {nullptr,     binary,    PREC_ASSIGNMENT},
         [TOKEN_EQUAL_EQUAL]   = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_GREATER]       = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_GREATER_EQUAL] = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_LESS]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_LESS_EQUAL]    = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_COLON]         = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_QUESTION]      = {nullptr,     ternary,   PREC_TERNARY},
         [TOKEN_IDENTIFIER]    = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_STRING]        = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_NUMBER]        = {number,      nullptr,   PREC_NONE},

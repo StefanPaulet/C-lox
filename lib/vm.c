@@ -14,6 +14,17 @@ static void resetStack() {
     vm.stackTop = vm.stack;
 }
 
+static void ternary() {
+    Value ifFalse = pop();
+    Value ifTrue = pop();
+    Value condition = pop();
+    if (condition) {
+        push(ifTrue);
+    } else {
+        push(ifFalse);
+    }
+}
+
 static InterpretResult run() {
     resetStack();
 #define READ_BYTE() (*vm.ip++)
@@ -60,6 +71,7 @@ static InterpretResult run() {
             case OP_SUBTRACT: BINARY_OP(-); break;
             case OP_MULTIPLY: BINARY_OP(*); break;
             case OP_DIVIDE: BINARY_OP(/); break;
+            case OP_TERNARY: ternary(); break;
             default: {
                 return INTERPRET_COMPILE_ERROR;
             }

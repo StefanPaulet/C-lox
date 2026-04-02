@@ -63,6 +63,8 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return simpleInstruction("OP_MULTIPLY", offset);
         case OP_DIVIDE:
             return simpleInstruction("OP_DIVIDE", offset);
+        case OP_TERNARY:
+            return simpleInstruction("OP_TERNARY", offset);
 
 
         default: {
