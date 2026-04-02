@@ -1,3 +1,1 @@
-print 1 + 2 * this;
-
-var a = class A {};
+4 / 2 / 2
