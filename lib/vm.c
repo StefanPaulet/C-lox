@@ -7,6 +7,7 @@
 #include "vm.h"
 
 #include <stdio.h>
+#include <stdarg.h>
 
 VM vm;
 
@@ -14,15 +15,45 @@ static void resetStack() {
     vm.stackTop = vm.stack;
 }
 
-static void ternary() {
+static bool isFalsey(Value value) {
+    return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
+}
+
+
+
+static void runtimeError(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    vfprintf(stderr, format, args);
+    va_end(args);
+    fputs("\n", stderr);
+
+    int instruction = (int)(vm.ip - vm.chunk->code - 1);
+    int line = getLine(vm.chunk, instruction);
+    fprintf(stderr, "[line %d] in script\n", line);
+    resetStack();
+}
+
+static InterpretResult unaryMinus() {
+    Value val = pop();
+    if (!IS_NUMBER(val)) {
+        runtimeError("Operand must be a number.");
+        return INTERPRET_RUNTIME_ERROR;
+    }
+    push(NUMBER_VAL(-AS_NUMBER(val)));
+    return INTERPRET_OK;
+}
+
+static InterpretResult ternary() {
     Value ifFalse = pop();
     Value ifTrue = pop();
     Value condition = pop();
-    if (condition) {
-        push(ifTrue);
-    } else {
+    if (isFalsey(condition)) {
         push(ifFalse);
+    } else {
+        push(ifTrue);
     }
+    return INTERPRET_OK;
 }
 
 static InterpretResult run() {
@@ -30,13 +61,25 @@ static InterpretResult run() {
 #define READ_BYTE() (*vm.ip++)
 #define READ_CONSTANT() (vm.chunk->constants.values[READ_BYTE()])
 #define READ_LONG_CONSTANT() (vm.chunk->constants.values[READ_BYTE() | (READ_BYTE() << 8) | (READ_BYTE() << 16)])
-#define BINARY_OP(op) \
+#define BINARY_OP(valueType, op) \
     do { \
         Value rhs = pop(); \
         Value lhs = pop(); \
-        push(lhs op rhs); \
+        if (!IS_NUMBER(lhs) || !IS_NUMBER(rhs)) { \
+            runtimeError("Operands must be numbers."); \
+            return INTERPRET_RUNTIME_ERROR; \
+        } \
+        double lhsNum = AS_NUMBER(lhs); \
+        double rhsNum = AS_NUMBER(rhs); \
+        push(valueType(lhsNum op rhsNum)); \
     } while(false)
-
+#define RETURN_IF_ERR(expr) \
+    do { \
+        InterpretResult result = expr; \
+        if (result != INTERPRET_OK) { \
+            return result;  \
+        } \
+    } while(false)
 
     while(true) {
 #ifdef DEBUG_TRACE_EXECUTION
@@ -51,11 +94,6 @@ static InterpretResult run() {
 #endif
         uint8_t instruction = READ_BYTE();
         switch (instruction) {
-            case OP_RETURN: {
-                printValue(pop());
-                printf("\n");
-                return INTERPRET_OK;
-            }
             case OP_CONSTANT: {
                 Value constant = READ_CONSTANT();
                 push(constant);
@@ -66,14 +104,31 @@ static InterpretResult run() {
                 push(constant);
                 break;
             }
-            case OP_NEGATE: push(-pop()); break;
-            case OP_ADD: BINARY_OP(+); break;
-            case OP_SUBTRACT: BINARY_OP(-); break;
-            case OP_MULTIPLY: BINARY_OP(*); break;
-            case OP_DIVIDE: BINARY_OP(/); break;
-            case OP_TERNARY: ternary(); break;
+            case OP_NIL: push(NIL_VAL); break;
+            case OP_TRUE: push(BOOL_VAL(true)); break;
+            case OP_FALSE: push(BOOL_VAL(false)); break;
+            case OP_EQUAL: {
+                Value rhs = pop();
+                Value lhs = pop();
+                push BOOL_VAL(valuesEqual(lhs, rhs));
+                break;
+            }
+            case OP_GREATER: BINARY_OP(BOOL_VAL, >); break;
+            case OP_LESS: BINARY_OP(BOOL_VAL, <); break;
+            case OP_NEGATE: RETURN_IF_ERR(unaryMinus()); break;
+            case OP_ADD: BINARY_OP(NUMBER_VAL, +); break;
+            case OP_SUBTRACT: BINARY_OP(NUMBER_VAL, -); break;
+            case OP_MULTIPLY: BINARY_OP(NUMBER_VAL, *); break;
+            case OP_DIVIDE: BINARY_OP(NUMBER_VAL, /); break;
+            case OP_NOT: push(BOOL_VAL(isFalsey(pop()))); break;
+            case OP_TERNARY: RETURN_IF_ERR(ternary()); break;
             default: {
                 return INTERPRET_COMPILE_ERROR;
+            }
+            case OP_RETURN: {
+                printValue(pop());
+                printf("\n");
+                return INTERPRET_OK;
             }
         }
     }
@@ -81,6 +136,7 @@ static InterpretResult run() {
 #undef READ_CONSTANT
 #undef READ_LONG_CONSTANT
 #undef BINARY_OP
+#undef RETURN_IF_ERR
 }
 
 void initVM() {

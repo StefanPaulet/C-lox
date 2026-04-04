@@ -29,5 +29,29 @@ void freeValueArray(ValueArray* array) {
 }
 
 void printValue(Value value) {
-    printf("%g", value);
+    switch (value.type) {
+        case VAL_BOOL: {
+            printf(AS_BOOL(value) ? "true" : "false");
+            break;
+        }
+        case VAL_NIL: {
+            printf("nil");
+            break;
+        }
+        case VAL_NUMBER: {
+            printf("%g", AS_NUMBER(value));
+            break;
+        }
+        default: break;
+    }
+}
+
+bool valuesEqual(Value fst, Value snd) {
+    if (fst.type != snd.type) return false;
+    switch (fst.type) {
+        case VAL_BOOL: return AS_BOOL(fst) == AS_BOOL(snd);
+        case VAL_NIL: return true;
+        case VAL_NUMBER: return AS_NUMBER(fst) == AS_NUMBER(snd);
+        default: return false;
+    }
 }
