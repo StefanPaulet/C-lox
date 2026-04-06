@@ -6,6 +6,7 @@
 #define CLOX_COMPILER_H
 
 #include "chunk.h"
+#include "object.h"
 
 bool compile(char const* source, Chunk* chunk);
 

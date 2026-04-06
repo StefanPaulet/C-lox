@@ -4,10 +4,12 @@
 
 #include "compiler.h"
 #include "debug.h"
+#include "memory.h"
 #include "vm.h"
 
 #include <stdio.h>
 #include <stdarg.h>
+#include <string.h>
 
 VM vm;
 
@@ -42,6 +44,28 @@ static InterpretResult unaryMinus() {
     }
     push(NUMBER_VAL(-AS_NUMBER(val)));
     return INTERPRET_OK;
+}
+
+static InterpretResult add() {
+    Value rhs = pop();
+    Value lhs = pop();
+    if (IS_STRING(lhs) && IS_STRING(rhs)) {
+        ObjString* lhsStr = AS_STRING(lhs);
+        ObjString* rhsStr = AS_STRING(rhs);
+        int length = lhsStr->length + rhsStr->length;
+        char* chars = ALLOCATE(char, length + 1);
+        memcpy(chars, lhsStr->chars, lhsStr->length);
+        memcpy(chars + lhsStr->length, rhsStr->chars, rhsStr->length);
+        chars[length] = '\0';
+        push(OBJ_VAL(takeString(chars, length)));
+        return INTERPRET_OK;
+    }
+    if (IS_NUMBER(lhs) && IS_NUMBER(rhs)) {
+        push(NUMBER_VAL(AS_NUMBER(lhs) + AS_NUMBER(rhs)));
+        return INTERPRET_OK;
+    }
+    runtimeError("Operands must be two numbers or two strings.");
+    return INTERPRET_RUNTIME_ERROR;
 }
 
 static InterpretResult ternary() {
@@ -116,7 +140,7 @@ static InterpretResult run() {
             case OP_GREATER: BINARY_OP(BOOL_VAL, >); break;
             case OP_LESS: BINARY_OP(BOOL_VAL, <); break;
             case OP_NEGATE: RETURN_IF_ERR(unaryMinus()); break;
-            case OP_ADD: BINARY_OP(NUMBER_VAL, +); break;
+            case OP_ADD: add(); break;
             case OP_SUBTRACT: BINARY_OP(NUMBER_VAL, -); break;
             case OP_MULTIPLY: BINARY_OP(NUMBER_VAL, *); break;
             case OP_DIVIDE: BINARY_OP(NUMBER_VAL, /); break;
@@ -140,11 +164,12 @@ static InterpretResult run() {
 }
 
 void initVM() {
-
+    resetStack();
+    vm.objects = nullptr;
 }
 
 void freeVM() {
-
+    freeObjects();
 }
 
 void push(Value value) {

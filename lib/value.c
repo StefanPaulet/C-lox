@@ -2,8 +2,10 @@
 // Created by stefan on 3/20/26.
 //
 
-#include "value.h"
 #include "memory.h"
+#include "object.h"
+#include "value.h"
+
 #include <stdio.h>
 
 void initValueArray(ValueArray* array) {
@@ -42,6 +44,10 @@ void printValue(Value value) {
             printf("%g", AS_NUMBER(value));
             break;
         }
+        case VAL_OBJ: {
+            printObject(value);
+            break;
+        }
         default: break;
     }
 }
@@ -52,6 +58,7 @@ bool valuesEqual(Value fst, Value snd) {
         case VAL_BOOL: return AS_BOOL(fst) == AS_BOOL(snd);
         case VAL_NIL: return true;
         case VAL_NUMBER: return AS_NUMBER(fst) == AS_NUMBER(snd);
+        case VAL_OBJ: return objectsEqual(fst, snd);
         default: return false;
     }
 }

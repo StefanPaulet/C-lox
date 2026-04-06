@@ -184,6 +184,10 @@ static void number() {
     emitConstant(NUMBER_VAL(value));
 }
 
+static void string() {
+    emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
+}
+
 static void literal() {
     switch (parser.previous.type) {
         case TOKEN_NIL: emitByte(OP_NIL); break;
@@ -221,7 +225,7 @@ ParseRule rules[] = {
         [TOKEN_COLON]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_QUESTION]      = {nullptr,     ternary,   PREC_TERNARY},
         [TOKEN_IDENTIFIER]    = {nullptr,     nullptr,   PREC_NONE},
-        [TOKEN_STRING]        = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_STRING]        = {string,      nullptr,   PREC_NONE},
         [TOKEN_NUMBER]        = {number,      nullptr,   PREC_NONE},
         [TOKEN_AND]           = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_CLASS]         = {nullptr,     nullptr,   PREC_NONE},
