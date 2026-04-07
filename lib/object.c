@@ -17,22 +17,17 @@ static Obj* allocateObject(int size, ObjType type) {
     return object;
 }
 
-static ObjString* allocateString(char* heapChars, int length) {
-    ObjString* string = ALLOCATE_OBJ(ObjString, OBJ_STRING);
+ObjString* allocateString(int length) {
+    ObjString* string = (ObjString*)allocateObject((int)(sizeof(ObjString) + length + 1), OBJ_STRING);
     string->length = length;
-    string->chars = heapChars;
     return string;
 }
 
 ObjString* copyString(char const* chars, int length) {
-    char* heapChars = ALLOCATE(char, length + 1);
-    memcpy(heapChars, chars, length);
-    heapChars[length] = '\0';
-    return allocateString(heapChars, length);
-}
-
-ObjString* takeString(char* chars, int length) {
-    return allocateString(chars, length);
+    ObjString* string = allocateString(length);
+    memcpy(string->chars, chars, length);
+    string->chars[length] = '\0';
+    return string;
 }
 
 void printObject(Value value) {
@@ -46,8 +41,8 @@ void printObject(Value value) {
 
 bool objectsEqual(Value fst, Value snd) {
     //TODO: change this when adding more objects
-    ObjString* fstString = AS_STRING(fst);
-    ObjString* sndString = AS_STRING(snd);
+    ObjString const* fstString = AS_STRING(fst);
+    ObjString const* sndString = AS_STRING(snd);
     return fstString->length == sndString->length &&
         memcmp(fstString->chars, sndString->chars, fstString->length) == 0;
 }

@@ -25,7 +25,11 @@ static char* readFile(char const* path) {
     }
 
     fseek(file, 0L, SEEK_END);
-    size_t fileSize = ftell(file);
+    long fileSize = ftell(file);
+    if (fileSize < 0) {
+        fprintf(stderr, "Could not begin reading file \"%s\".\n", path);
+        exit(74);
+    }
     rewind(file);
 
     char* buffer = (char*)malloc(fileSize + 1);

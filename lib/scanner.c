@@ -125,6 +125,7 @@ static TokenType identifierType() {
                     case 'a': return checkKeyword(2, 3, "lse", TOKEN_FALSE);
                     case 'o': return checkKeyword(2, 1, "r", TOKEN_FOR);
                     case 'u': return checkKeyword(2, 1, "n", TOKEN_FUN);
+                    default: break;
                 }
             }
             break;
@@ -140,12 +141,14 @@ static TokenType identifierType() {
                 switch (*(scanner.start + 1)) {
                     case 'h': return checkKeyword(2, 2, "is", TOKEN_THIS);
                     case 'r': return checkKeyword(2, 2, "ue", TOKEN_TRUE);
+                    default: break;
                 }
             }
             break;
         }
         case 'v': return checkKeyword(1, 2, "ar", TOKEN_VAR);
         case 'w': return checkKeyword(1, 4, "hile", TOKEN_WHILE);
+        default: break;
     }
     return TOKEN_IDENTIFIER;
 }

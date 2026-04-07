@@ -52,12 +52,15 @@ static InterpretResult add() {
     if (IS_STRING(lhs) && IS_STRING(rhs)) {
         ObjString* lhsStr = AS_STRING(lhs);
         ObjString* rhsStr = AS_STRING(rhs);
+
         int length = lhsStr->length + rhsStr->length;
-        char* chars = ALLOCATE(char, length + 1);
-        memcpy(chars, lhsStr->chars, lhsStr->length);
-        memcpy(chars + lhsStr->length, rhsStr->chars, rhsStr->length);
-        chars[length] = '\0';
-        push(OBJ_VAL(takeString(chars, length)));
+
+        ObjString* result = allocateString(length);
+        memcpy(result->chars, lhsStr->chars, lhsStr->length);
+        memcpy(result->chars + lhsStr->length, rhsStr->chars, rhsStr->length);
+        result->chars[length] = '\0';
+
+        push(OBJ_VAL(result));
         return INTERPRET_OK;
     }
     if (IS_NUMBER(lhs) && IS_NUMBER(rhs)) {
@@ -146,14 +149,12 @@ static InterpretResult run() {
             case OP_DIVIDE: BINARY_OP(NUMBER_VAL, /); break;
             case OP_NOT: push(BOOL_VAL(isFalsey(pop()))); break;
             case OP_TERNARY: RETURN_IF_ERR(ternary()); break;
-            default: {
-                return INTERPRET_COMPILE_ERROR;
-            }
             case OP_RETURN: {
                 printValue(pop());
                 printf("\n");
                 return INTERPRET_OK;
             }
+            default: return INTERPRET_COMPILE_ERROR;
         }
     }
 #undef READ_BYTE

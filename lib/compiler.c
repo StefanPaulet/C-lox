@@ -101,7 +101,7 @@ static void emitConstant(Value value) {
     int constant = addConstant(currentChunk(), value);
 
     if (constant < 256) {
-        emitBytes(OP_CONSTANT, constant);
+        emitBytes(OP_CONSTANT, (uint8_t)constant);
         return;
     }
     emitBytes(OP_LONG_CONSTANT, (uint8_t)(constant & 0xFF));
@@ -149,7 +149,7 @@ static void ternary() {
 
 static void binary() {
     TokenType operatorType = parser.previous.type;
-    ParseRule* rule = getRule(operatorType);
+    ParseRule const* rule = getRule(operatorType);
     parsePrecedence((Precedence)(rule->precedence + 1));
 
     switch (operatorType) {
