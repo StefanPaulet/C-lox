@@ -55,10 +55,10 @@ static InterpretResult add() {
 
         int length = lhsStr->length + rhsStr->length;
 
-        ObjString* result = allocateString(length);
-        memcpy(result->chars, lhsStr->chars, lhsStr->length);
-        memcpy(result->chars + lhsStr->length, rhsStr->chars, rhsStr->length);
-        result->chars[length] = '\0';
+        ObjString* result = makeString(length);
+        memcpy(result->data.ownChars, AS_CSTRING(lhs), lhsStr->length);
+        memcpy(result->data.ownChars + lhsStr->length, AS_CSTRING(rhs), rhsStr->length);
+        result->data.ownChars[length] = '\0';
 
         push(OBJ_VAL(result));
         return INTERPRET_OK;

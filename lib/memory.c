@@ -10,7 +10,12 @@ static void freeObject(Obj* object) {
     switch (object->type) {
         case OBJ_STRING: {
             ObjString* string = (ObjString*)object;
-            reallocate(string, sizeof(ObjString) + string->length + 1, 0);
+            if (string->ownsChars) {
+                reallocate(string, sizeof(ObjString) - sizeof(char*) + string->length + 1, 0);
+            }
+            else {
+                reallocate(string, sizeof(ObjString), 0);
+            }
             break;
         }
     }

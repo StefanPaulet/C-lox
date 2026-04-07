@@ -17,23 +17,25 @@ static Obj* allocateObject(int size, ObjType type) {
     return object;
 }
 
-ObjString* allocateString(int length) {
-    ObjString* string = (ObjString*)allocateObject((int)(sizeof(ObjString) + length + 1), OBJ_STRING);
+ObjString* makeString(int length) {
+    ObjString* string = (ObjString*)allocateObject(sizeof(ObjString) - sizeof(char*) + length + 1, OBJ_STRING);
     string->length = length;
+    string->ownsChars = true;
     return string;
 }
 
-ObjString* copyString(char const* chars, int length) {
-    ObjString* string = allocateString(length);
-    memcpy(string->chars, chars, length);
-    string->chars[length] = '\0';
+ObjString* makeConstString(char const* chars, int length) {
+    ObjString* string = (ObjString*)allocateObject(sizeof(ObjString), OBJ_STRING);
+    string->length = length;
+    string->ownsChars = false;
+    string->data.chars = chars;
     return string;
 }
 
 void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
         case OBJ_STRING: {
-            printf("%s", AS_CSTRING(value));
+            printf("%.*s", AS_STRING(value)->length, AS_CSTRING(value));
             break;
         }
     }
@@ -43,6 +45,8 @@ bool objectsEqual(Value fst, Value snd) {
     //TODO: change this when adding more objects
     ObjString const* fstString = AS_STRING(fst);
     ObjString const* sndString = AS_STRING(snd);
+    char const* fstData = AS_CSTRING(fst);
+    char const* sndData = AS_CSTRING(snd);
     return fstString->length == sndString->length &&
-        memcmp(fstString->chars, sndString->chars, fstString->length) == 0;
+        memcmp(fstData, sndData, fstString->length) == 0;
 }

@@ -13,8 +13,10 @@
 #define IS_STRING(value) isObjType(value, OBJ_STRING)
 
 #define AS_STRING(value) ((ObjString*)AS_OBJ(value))
-#define AS_CSTRING(value) (((ObjString*)AS_OBJ(value))->chars)
-
+#define AS_CSTRING(value) \
+    (((ObjString*)AS_OBJ(value))->ownsChars) ? \
+        (((ObjString*)AS_OBJ(value))->data.ownChars) : \
+        (((ObjString*)AS_OBJ(value))->data.chars)
 typedef enum {
     OBJ_STRING,
 } ObjType;
@@ -31,11 +33,17 @@ static inline bool isObjType(Value value, ObjType type) {
 struct ObjString {
     Obj obj;
     int length;
-    char chars[];
+    bool ownsChars;
+    union {
+        char ownChars[];
+        char const* chars;
+    } data;
 };
 
-ObjString* copyString(char const* chars, int length);
-ObjString* allocateString(int length);
+ObjString* makeString(int length);
+ObjString* makeConstString(char const* chars, int length);
+//ObjString* copyString(char const* chars, int length);
+//ObjString* allocateString(int length, bool ownsChars);
 
 void printObject(Value value);
 bool objectsEqual(Value fst, Value snd);
