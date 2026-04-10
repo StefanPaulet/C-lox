@@ -11,7 +11,7 @@
 #define TABLE_MAX_LOAD 0.75
 
 typedef struct {
-    ObjString* key;
+    Value key;
     Value value;
 } Entry;
 
@@ -23,9 +23,9 @@ typedef struct {
 
 void initTable(Table* table);
 void freeTable(Table* table);
-bool tableSet(Table* table, ObjString* key, Value value);
-bool tableGet(Table* table, ObjString const* key, Value* value);
-bool tableDelete(Table* table, ObjString const* key);
+bool tableSet(Table* table, Value key, Value value);
+bool tableGet(Table* table, Value key, Value* value);
+bool tableDelete(Table* table, Value key);
 void tableAddAll(Table* from, Table* to);
 ObjString* tableFindString(Table* table, char const* chars, int length, uint32_t hash);
 

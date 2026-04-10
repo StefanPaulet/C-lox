@@ -11,7 +11,8 @@ typedef enum {
     VAL_BOOL,
     VAL_NIL,
     VAL_NUMBER,
-    VAL_OBJ
+    VAL_OBJ,
+    VAL_EMPTY
 } ValueType;
 
 typedef struct Obj Obj;
@@ -51,5 +52,6 @@ void writeValueArray(ValueArray* array, Value value);
 void freeValueArray(ValueArray* array);
 void printValue(Value value);
 bool valuesEqual(Value fst, Value snd);
+uint32_t hashValue(Value val);
 
 #endif //CLOX_VALUE_H

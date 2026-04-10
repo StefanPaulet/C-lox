@@ -7,6 +7,14 @@
 #include "value.h"
 
 #include <stdio.h>
+#include <string.h>
+
+static uint32_t hashDouble(double val) {
+    long long int u;
+    memcpy(&u, &val, sizeof(val));
+    u += 1;
+    return (uint32_t)(u >> 32) + (uint32_t)(u & 0xFFFFFFFF);
+}
 
 void initValueArray(ValueArray* array) {
     array->size = 0;
@@ -60,5 +68,15 @@ bool valuesEqual(Value fst, Value snd) {
         case VAL_NUMBER: return AS_NUMBER(fst) == AS_NUMBER(snd);
         case VAL_OBJ: return objectsEqual(fst, snd);
         default: return false;
+    }
+}
+
+uint32_t hashValue(Value val) {
+    switch (val.type) {
+        case VAL_BOOL: return AS_BOOL(val) ? 6 : 7;
+        case VAL_NIL: return 9;
+        case VAL_NUMBER: return hashDouble(AS_NUMBER(val));
+        case VAL_OBJ: return hashObject(val);
+        case VAL_EMPTY: return 0;
     }
 }

@@ -35,7 +35,7 @@ ObjString* copyString(char const* chars, int length) {
     memcpy(string->chars, chars, length);
     string->chars[length] = '\0';
     string->hash = hash;
-    tableSet(&vm.strings, string, NIL_VAL);
+    tableSet(&vm.strings, OBJ_VAL(string), NIL_VAL);
 
     return string;
 }
@@ -57,7 +57,7 @@ ObjString* concatenateStrings(ObjString const* lhs, ObjString const* rhs) {
         reallocate(result, sizeof(ObjString) + result->length + 1, 0);
         return interned;
     }
-    tableSet(&vm.strings, result, NIL_VAL);
+    tableSet(&vm.strings, OBJ_VAL(result), NIL_VAL);
     return result;
 }
 
@@ -82,4 +82,9 @@ void printObject(Value value) {
 bool objectsEqual(Value fst, Value snd) {
     //TODO: change this when adding more objects
     return AS_STRING(fst) == AS_STRING(snd);
+}
+
+uint32_t hashObject(Value obj) {
+    //TODO: change this when adding more objects
+    return AS_STRING(obj)->hash;
 }

@@ -41,5 +41,6 @@ ObjString* concatenateStrings(ObjString const* lhs, ObjString const* rhs);
 
 void printObject(Value value);
 bool objectsEqual(Value fst, Value snd);
+uint32_t hashObject(Value obj);
 
 #endif //CLOX_OBJECT_H

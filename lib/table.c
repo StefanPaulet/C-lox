@@ -10,16 +10,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-static Entry* findEntry(Entry* entries, int capacity, ObjString const* key) {
-    uint32_t index = key->hash % capacity;
+static Entry* findEntry(Entry* entries, int capacity, Value key) {
+    uint32_t index = hashValue(key) % capacity;
     Entry* tombstone = nullptr;
     while (true) {
         Entry* entry = &entries[index];
-        if (entry->key == nullptr) {
+        if (entry->key.type == VAL_EMPTY) {
             if (IS_NIL(entry->value)) {
                 return tombstone != nullptr ? tombstone : entry;
             } else  if (tombstone == nullptr) tombstone = entry;
-        } else if (entry->key == key) {
+        } else if (valuesEqual(entry->key, key)) {
             return entry;
         }
         index = (index + 1) % capacity;
@@ -29,14 +29,14 @@ static Entry* findEntry(Entry* entries, int capacity, ObjString const* key) {
 static void adjustCapacity(Table* table, int capacity) {
     Entry* entries = ALLOCATE(Entry, capacity);
     for (int i = 0; i < capacity; ++i) {
-        entries[i].key = nullptr;
+        entries[i].key.type = VAL_EMPTY;
         entries[i].value = NIL_VAL;
     }
 
     table->count = 0;
     for (int i = 0; i < table->capacity; ++i) {
         Entry* entry = &table->entries[i];
-        if (entry->key == nullptr) continue;
+        if (entry->key.type == VAL_EMPTY) continue;
 
         Entry* dest = findEntry(entries, capacity, entry->key);
         dest->key = entry->key;
@@ -60,14 +60,14 @@ void freeTable(Table* table) {
     initTable(table);
 }
 
-bool tableSet(Table* table, ObjString* key, Value value) {
+bool tableSet(Table* table, Value key, Value value) {
     if (table->count + 1 > table->capacity * TABLE_MAX_LOAD) {
         int capacity = GROW_CAPACITY(table->capacity);
         adjustCapacity(table, capacity);
     }
 
     Entry* entry = findEntry(table->entries, table->capacity, key);
-    bool isNewKey = (entry->key == nullptr);
+    bool isNewKey = (entry->key.type == VAL_EMPTY);
     if (isNewKey && IS_NIL(entry->value)) ++table->count;
 
     entry->key = key;
@@ -75,23 +75,23 @@ bool tableSet(Table* table, ObjString* key, Value value) {
     return isNewKey;
 }
 
-bool tableGet(Table* table, ObjString const* key, Value* value) {
+bool tableGet(Table* table, Value key, Value* value) {
     if (table->count == 0) return false;
 
     Entry const* entry = findEntry(table->entries, table->capacity, key);
-    if (entry->key == nullptr) return false;
+    if (entry->key.type == VAL_EMPTY) return false;
 
     *value = entry->value;
     return true;
 }
 
-bool tableDelete(Table* table, ObjString const* key) {
+bool tableDelete(Table* table, Value key) {
     if (table->count == 0) return false;
 
     Entry* entry = findEntry(table->entries, table->capacity, key);
-    if (entry->key == nullptr) return false;
+    if (entry->key.type == VAL_EMPTY) return false;
 
-    entry->key = nullptr;
+    entry->key.type = VAL_EMPTY;
     entry->value = BOOL_VAL(true);
     return true;
 }
@@ -99,7 +99,7 @@ bool tableDelete(Table* table, ObjString const* key) {
 void tableAddAll(Table* from, Table* to) {
     for (int i = 0; i < from->capacity; ++i) {
         Entry* entry = &from->entries[i];
-        if (entry->key != nullptr) {
+        if (entry->key.type != VAL_EMPTY) {
             tableSet(to, entry->key, entry->value);
         }
     }
@@ -111,12 +111,15 @@ ObjString* tableFindString(Table* table, char const* chars, int length, uint32_t
     uint32_t index = hash % table->capacity;
     while (true) {
         Entry* entry = &table->entries[index];
-        if (entry->key == nullptr) {
+        if (entry->key.type == VAL_EMPTY) {
             if (IS_NIL(entry->value)) return nullptr;
-        } else if (entry->key->length == length &&
-            entry->key->hash == hash &&
-            memcmp(entry->key->chars, chars, length) == 0) {
-            return entry->key;
+        } else {
+            ObjString* entryStr = AS_STRING(entry->key);
+            if (entryStr->length == length &&
+                entryStr->hash == hash &&
+                memcmp(entryStr->chars, chars, length) == 0) {
+                return entryStr;
+            }
         }
         index = (index + 1) % table->capacity;
     }
