@@ -9,5 +9,6 @@ add_executable(clox main.c lib/chunk.c lib/memory.c
     lib/vm.c
     lib/compiler.c
     lib/scanner.c
-    lib/object.c)
+    lib/object.c
+    lib/table.c)
 target_include_directories(clox PUBLIC include)

@@ -5,6 +5,7 @@
 #include "compiler.h"
 #include "debug.h"
 #include "memory.h"
+#include "object.h"
 #include "vm.h"
 
 #include <stdio.h>
@@ -50,16 +51,7 @@ static InterpretResult add() {
     Value rhs = pop();
     Value lhs = pop();
     if (IS_STRING(lhs) && IS_STRING(rhs)) {
-        ObjString* lhsStr = AS_STRING(lhs);
-        ObjString* rhsStr = AS_STRING(rhs);
-
-        int length = lhsStr->length + rhsStr->length;
-
-        ObjString* result = allocateString(length);
-        memcpy(result->chars, lhsStr->chars, lhsStr->length);
-        memcpy(result->chars + lhsStr->length, rhsStr->chars, rhsStr->length);
-        result->chars[length] = '\0';
-
+        ObjString* result = concatenateStrings(AS_STRING(lhs), AS_STRING(rhs));
         push(OBJ_VAL(result));
         return INTERPRET_OK;
     }
@@ -167,9 +159,11 @@ static InterpretResult run() {
 void initVM() {
     resetStack();
     vm.objects = nullptr;
+    initTable(&vm.strings);
 }
 
 void freeVM() {
+    freeTable(&vm.strings);
     freeObjects();
 }
 

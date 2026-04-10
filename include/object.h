@@ -31,11 +31,13 @@ static inline bool isObjType(Value value, ObjType type) {
 struct ObjString {
     Obj obj;
     int length;
+    uint32_t hash;
     char chars[];
 };
 
 ObjString* copyString(char const* chars, int length);
-ObjString* allocateString(int length);
+uint32_t hashString(char const* key, int length);
+ObjString* concatenateStrings(ObjString const* lhs, ObjString const* rhs);
 
 void printObject(Value value);
 bool objectsEqual(Value fst, Value snd);
