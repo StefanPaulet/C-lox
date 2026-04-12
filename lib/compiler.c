@@ -7,6 +7,7 @@
 #include "debug.h"
 #endif
 #include "scanner.h"
+#include "table.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -41,7 +42,7 @@ typedef struct {
 
 Parser parser;
 Chunk* compilingChunk;
-
+Table identifierStrings;
 
 static void errorAt(Token const* at, char const* message) {
     if (parser.panicMode) return;
@@ -117,10 +118,6 @@ static Chunk* currentChunk() {
     return compilingChunk;
 }
 
-static uint32_t identifierConstant(Token* name) {
-    return addConstant(currentChunk(), OBJ_VAL(copyString(name->start, name->length)));
-}
-
 static void emitByte(uint8_t byte) {
     writeChunk(currentChunk(), byte, parser.previous.line);
 }
@@ -148,6 +145,19 @@ static void endCompiler() {
         disassembleChunk(currentChunk(), "code");
     }
 #endif
+}
+
+static uint32_t identifierConstant(Token* name) {
+    ObjString* string = copyString(name->start, name->length);
+    Value value;
+    if (tableGet(&identifierStrings, string, &value)) {
+        return (uint32_t)(AS_NUMBER(value));
+    }
+
+    uint32_t constant = addConstant(currentChunk(), OBJ_VAL(copyString(name->start, name->length)));
+    value = NUMBER_VAL(addConstant(currentChunk(), OBJ_VAL(copyString(name->start, name->length))));
+    tableSet(&identifierStrings, string, NUMBER_VAL(constant));
+    return constant;
 }
 
 static void expression();
@@ -348,12 +358,14 @@ bool compile(char const* source, Chunk* chunk) {
     parser.hadError = false;
     parser.panicMode = false;
     compilingChunk = chunk;
+    initTable(&identifierStrings);
 
     advance();
     while (!match(TOKEN_EOF)) {
         declaration();
     }
 
+    freeTable(&identifierStrings);
     endCompiler();
     return !parser.hadError;
 }
