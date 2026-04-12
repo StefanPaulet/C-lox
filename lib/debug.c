@@ -4,6 +4,7 @@
 
 #include "debug.h"
 #include "value.h"
+#include "vm.h"
 #include <stdio.h>
 
 static int simpleInstruction(char const* name, int offset) {
@@ -25,6 +26,24 @@ static int longConstantInstruction(char const* name, Chunk const* chunk, int off
             (chunk->code[offset + 3] << 16);
     printf("%-16s %4d '", name, constant);
     printValue(chunk->constants.values[constant]);
+    printf("'\n");
+    return offset + 4;
+}
+
+static int constantGlobalInstruction(char const* name, Chunk const* chunk, int offset) {
+    uint8_t constant = chunk->code[offset + 1];
+    printf("%-16s %4d '", name, constant);
+    printValue(vm.globalVals.values[constant]);
+    printf("'\n");
+    return offset + 2;
+}
+
+static int longConstantGlobalInstruction(char const* name, Chunk const* chunk, int offset) {
+    int constant = chunk->code[offset + 1] |
+                   (chunk->code[offset + 2] << 8) |
+                   (chunk->code[offset + 3] << 16);
+    printf("%-16s %4d '", name, constant);
+    printValue(vm.globalVals.values[constant]);
     printf("'\n");
     return offset + 4;
 }
@@ -60,17 +79,17 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
         case OP_POP:
             return simpleInstruction("OP_POP", offset);
         case OP_GET_GLOBAL:
-            return constantInstruction("OP_GET_GLOBAL", chunk, offset);
+            return constantGlobalInstruction("OP_GET_GLOBAL", chunk, offset);
         case OP_GET_GLOBAL_LONG:
-            return longConstantInstruction("OP_GET_GLOBAL_LONG", chunk, offset);
+            return longConstantGlobalInstruction("OP_GET_GLOBAL_LONG", chunk, offset);
         case OP_SET_GLOBAL:
-            return constantInstruction("OP_SET_GLOBAL", chunk, offset);
+            return constantGlobalInstruction("OP_SET_GLOBAL", chunk, offset);
         case OP_SET_GLOBAL_LONG:
-            return longConstantInstruction("OP_SET_GLOBAL_LONG", chunk, offset);
+            return longConstantGlobalInstruction("OP_SET_GLOBAL_LONG", chunk, offset);
         case OP_DEFINE_GLOBAL:
-            return constantInstruction("OP_DEFINE_GLOBAL", chunk, offset);
+            return constantGlobalInstruction("OP_DEFINE_GLOBAL", chunk, offset);
         case OP_DEFINE_GLOBAL_LONG:
-            return longConstantInstruction("OP_DEFINE_GLOBAL_LONG", chunk, offset);
+            return longConstantGlobalInstruction("OP_DEFINE_GLOBAL_LONG", chunk, offset);
         case OP_EQUAL:
             return simpleInstruction("OP_EQUAL", offset);
         case OP_GREATER:

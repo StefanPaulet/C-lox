@@ -7,6 +7,7 @@
 #include "debug.h"
 #endif
 #include "scanner.h"
+#include "vm.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -117,8 +118,15 @@ static Chunk* currentChunk() {
     return compilingChunk;
 }
 
-static uint32_t identifierConstant(Token* name) {
-    return addConstant(currentChunk(), OBJ_VAL(copyString(name->start, name->length)));
+static uint32_t identifierConstant(Token const* name) {
+    ObjString* string = copyString(name->start, name->length);
+    Value val;
+    if (tableGet(&vm.globalNames, string, &val)) {
+        return (uint32_t)AS_NUMBER(val);
+    }
+    tableSet(&vm.globalNames, string, NUMBER_VAL((double)vm.globalVals.size));
+    writeValueArray(&vm.globalVals, EMPTY_VAL);
+    return vm.globalVals.size - 1;
 }
 
 static void emitByte(uint8_t byte) {

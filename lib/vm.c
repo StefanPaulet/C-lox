@@ -76,35 +76,35 @@ static InterpretResult ternary() {
     return INTERPRET_OK;
 }
 
-static InterpretResult getGlobal(ObjString* name) {
-    Value value;
-    if (!tableGet(&vm.globals, name, &value)) {
-        runtimeError("Undefined variable '%s'.", name->chars);
+static InterpretResult getGlobal(uint32_t globalIdx) {
+    Value value = vm.globalVals.values[globalIdx];
+    if (IS_EMPTY(value)) {
+        runtimeError("Undefined variable.");
         return INTERPRET_RUNTIME_ERROR;
     }
     push(value);
     return INTERPRET_OK;
 }
-static void defineGlobal(ObjString* name) {
-    tableSet(&vm.globals, name, peek(0));
-    pop();
+static void defineGlobal(uint32_t globalIdx) {
+    vm.globalVals.values[globalIdx] = pop();
 }
-static InterpretResult setGlobal(ObjString* name) {
-    if (tableSet(&vm.globals, name, peek(0))) {
-        tableDelete(&vm.globals, name);
-        runtimeError("Undefined variable '%s'.", name->chars);
+static InterpretResult setGlobal(uint32_t globalIdx) {
+    Value value = vm.globalVals.values[globalIdx];
+    if (IS_EMPTY(value)) {
+        runtimeError("Undefined variable.");
         return INTERPRET_RUNTIME_ERROR;
     }
+    vm.globalVals.values[globalIdx] = peek(0);
     return INTERPRET_OK;
 }
 
 static InterpretResult run() {
     resetStack();
 #define READ_BYTE() (*vm.ip++)
+#define READ_LONG_BYTE() (READ_BYTE() | (READ_BYTE() << 8) | (READ_BYTE() << 16))
 #define READ_CONSTANT() (vm.chunk->constants.values[READ_BYTE()])
 #define READ_LONG_CONSTANT() (vm.chunk->constants.values[READ_BYTE() | (READ_BYTE() << 8) | (READ_BYTE() << 16)])
 #define READ_STRING() (AS_STRING(READ_CONSTANT()))
-#define READ_STRING_LONG() (AS_STRING(READ_LONG_CONSTANT()))
 #define BINARY_OP(valueType, op) \
     do { \
         Value rhs = pop(); \
@@ -153,33 +153,33 @@ static InterpretResult run() {
             case OP_FALSE: push(BOOL_VAL(false)); break;
             case OP_POP: pop(); break;
             case OP_GET_GLOBAL: {
-                ObjString *name = READ_STRING();
-                RETURN_IF_ERR(getGlobal(name));
+                uint32_t globalIdx = READ_BYTE();
+                RETURN_IF_ERR(getGlobal(globalIdx));
                 break;
             }
             case OP_GET_GLOBAL_LONG: {
-                ObjString *name = READ_STRING_LONG();
-                RETURN_IF_ERR(getGlobal(name));
+                uint32_t globalIdx = READ_LONG_BYTE();
+                RETURN_IF_ERR(getGlobal(globalIdx));
                 break;
             }
             case OP_SET_GLOBAL: {
-                ObjString *name = READ_STRING();
-                RETURN_IF_ERR(setGlobal(name));
+                uint32_t globalIdx = READ_BYTE();
+                RETURN_IF_ERR(setGlobal(globalIdx));
                 break;
             }
             case OP_SET_GLOBAL_LONG: {
-                ObjString *name = READ_STRING_LONG();
-                RETURN_IF_ERR(setGlobal(name));
+                uint32_t globalIdx = READ_LONG_BYTE();
+                RETURN_IF_ERR(setGlobal(globalIdx));
                 break;
             }
             case OP_DEFINE_GLOBAL: {
-                ObjString* name = READ_STRING();
-                defineGlobal(name);
+                uint32_t globalIdx = READ_BYTE();
+                defineGlobal(globalIdx);
                 break;
             }
             case OP_DEFINE_GLOBAL_LONG: {
-                ObjString* name = READ_STRING_LONG();
-                defineGlobal(name);
+                uint32_t globalIdx = READ_LONG_BYTE();
+                defineGlobal(globalIdx);
                 break;
             }
             case OP_EQUAL: {
@@ -209,10 +209,10 @@ static InterpretResult run() {
         }
     }
 #undef READ_BYTE
+#undef READ_LONG_BYTE
 #undef READ_CONSTANT
 #undef READ_LONG_CONSTANT
 #undef READ_STRING
-#undef READ_STRING_LONG
 #undef BINARY_OP
 #undef RETURN_IF_ERR
 }
@@ -220,12 +220,14 @@ static InterpretResult run() {
 void initVM() {
     resetStack();
     vm.objects = nullptr;
-    initTable(&vm.globals);
+    initTable(&vm.globalNames);
+    initValueArray(&vm.globalVals);
     initTable(&vm.strings);
 }
 
 void freeVM() {
-    freeTable(&vm.globals);
+    freeTable(&vm.globalNames);
+    freeValueArray(&vm.globalVals);
     freeTable(&vm.strings);
     freeObjects();
 }
