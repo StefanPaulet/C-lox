@@ -21,8 +21,9 @@ static void resetStack() {
 static bool isFalsey(Value value) {
     return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
 }
-
-
+static Value peek(int distance) {
+    return vm.stackTop[-1 - distance];
+}
 
 static void runtimeError(const char* format, ...) {
     va_list args;
@@ -75,11 +76,35 @@ static InterpretResult ternary() {
     return INTERPRET_OK;
 }
 
+static InterpretResult getGlobal(ObjString* name) {
+    Value value;
+    if (!tableGet(&vm.globals, name, &value)) {
+        runtimeError("Undefined variable '%s'.", name->chars);
+        return INTERPRET_RUNTIME_ERROR;
+    }
+    push(value);
+    return INTERPRET_OK;
+}
+static void defineGlobal(ObjString* name) {
+    tableSet(&vm.globals, name, peek(0));
+    pop();
+}
+static InterpretResult setGlobal(ObjString* name) {
+    if (tableSet(&vm.globals, name, peek(0))) {
+        tableDelete(&vm.globals, name);
+        runtimeError("Undefined variable '%s'.", name->chars);
+        return INTERPRET_RUNTIME_ERROR;
+    }
+    return INTERPRET_OK;
+}
+
 static InterpretResult run() {
     resetStack();
 #define READ_BYTE() (*vm.ip++)
 #define READ_CONSTANT() (vm.chunk->constants.values[READ_BYTE()])
 #define READ_LONG_CONSTANT() (vm.chunk->constants.values[READ_BYTE() | (READ_BYTE() << 8) | (READ_BYTE() << 16)])
+#define READ_STRING() (AS_STRING(READ_CONSTANT()))
+#define READ_STRING_LONG() (AS_STRING(READ_LONG_CONSTANT()))
 #define BINARY_OP(valueType, op) \
     do { \
         Value rhs = pop(); \
@@ -126,6 +151,37 @@ static InterpretResult run() {
             case OP_NIL: push(NIL_VAL); break;
             case OP_TRUE: push(BOOL_VAL(true)); break;
             case OP_FALSE: push(BOOL_VAL(false)); break;
+            case OP_POP: pop(); break;
+            case OP_GET_GLOBAL: {
+                ObjString *name = READ_STRING();
+                RETURN_IF_ERR(getGlobal(name));
+                break;
+            }
+            case OP_GET_GLOBAL_LONG: {
+                ObjString *name = READ_STRING_LONG();
+                RETURN_IF_ERR(getGlobal(name));
+                break;
+            }
+            case OP_SET_GLOBAL: {
+                ObjString *name = READ_STRING();
+                RETURN_IF_ERR(setGlobal(name));
+                break;
+            }
+            case OP_SET_GLOBAL_LONG: {
+                ObjString *name = READ_STRING_LONG();
+                RETURN_IF_ERR(setGlobal(name));
+                break;
+            }
+            case OP_DEFINE_GLOBAL: {
+                ObjString* name = READ_STRING();
+                defineGlobal(name);
+                break;
+            }
+            case OP_DEFINE_GLOBAL_LONG: {
+                ObjString* name = READ_STRING_LONG();
+                defineGlobal(name);
+                break;
+            }
             case OP_EQUAL: {
                 Value rhs = pop();
                 Value lhs = pop();
@@ -141,9 +197,12 @@ static InterpretResult run() {
             case OP_DIVIDE: BINARY_OP(NUMBER_VAL, /); break;
             case OP_NOT: push(BOOL_VAL(isFalsey(pop()))); break;
             case OP_TERNARY: RETURN_IF_ERR(ternary()); break;
-            case OP_RETURN: {
+            case OP_PRINT: {
                 printValue(pop());
                 printf("\n");
+                break;
+            }
+            case OP_RETURN: {
                 return INTERPRET_OK;
             }
             default: return INTERPRET_COMPILE_ERROR;
@@ -152,6 +211,8 @@ static InterpretResult run() {
 #undef READ_BYTE
 #undef READ_CONSTANT
 #undef READ_LONG_CONSTANT
+#undef READ_STRING
+#undef READ_STRING_LONG
 #undef BINARY_OP
 #undef RETURN_IF_ERR
 }
@@ -159,10 +220,12 @@ static InterpretResult run() {
 void initVM() {
     resetStack();
     vm.objects = nullptr;
+    initTable(&vm.globals);
     initTable(&vm.strings);
 }
 
 void freeVM() {
+    freeTable(&vm.globals);
     freeTable(&vm.strings);
     freeObjects();
 }

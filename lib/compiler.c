@@ -32,7 +32,7 @@ typedef enum {
     PREC_PRIMARY
 } Precedence;
 
-typedef void (*ParseFn)();
+typedef void (*ParseFn)(bool canAssign);
 typedef struct {
     ParseFn prefix;
     ParseFn infix;
@@ -84,9 +84,41 @@ static void consume(TokenType type, char const* message) {
     errorAtCurrent(message);
 }
 
+static bool check(TokenType type) {
+    return parser.current.type == type;
+}
+static bool match(TokenType type) {
+    if (!check(type)) return false;
+    advance();
+    return true;
+}
+static void synchronize() {
+    parser.panicMode = false;
+
+    while (parser.current.type != TOKEN_EOF) {
+        if (parser.previous.type == TOKEN_SEMICOLON) return;
+        switch (parser.current.type) {
+            case TOKEN_CLASS:
+            case TOKEN_FUN:
+            case TOKEN_VAR:
+            case TOKEN_FOR:
+            case TOKEN_IF:
+            case TOKEN_WHILE:
+            case TOKEN_PRINT:
+            case TOKEN_RETURN:
+                return;
+            default: break;
+        }
+        advance();
+    }
+}
 
 static Chunk* currentChunk() {
     return compilingChunk;
+}
+
+static uint32_t identifierConstant(Token* name) {
+    return addConstant(currentChunk(), OBJ_VAL(copyString(name->start, name->length)));
 }
 
 static void emitByte(uint8_t byte) {
@@ -97,15 +129,17 @@ static void emitBytes(uint8_t byte1, uint8_t byte2) {
     emitByte(byte2);
 }
 static void emitReturn() { emitByte(OP_RETURN); }
-static void emitConstant(Value value) {
-    int constant = addConstant(currentChunk(), value);
-
+static void emitConstantOps(OpCode shortCode, OpCode longCode, uint32_t constant) {
     if (constant < 256) {
-        emitBytes(OP_CONSTANT, (uint8_t)constant);
+        emitBytes((uint8_t)shortCode, (uint8_t)constant);
         return;
     }
-    emitBytes(OP_LONG_CONSTANT, (uint8_t)(constant & 0xFF));
+    emitBytes((uint8_t)longCode, (uint8_t)(constant & 0xFF));
     emitBytes((uint8_t)(constant >> 8 & 0xFF), (uint8_t)(constant >> 16 & 0xFF));
+}
+static void emitConstant(Value value) {
+    int constant = addConstant(currentChunk(), value);
+    emitConstantOps(OP_CONSTANT, OP_LONG_CONSTANT, constant);
 }
 static void endCompiler() {
     emitReturn();
@@ -117,6 +151,8 @@ static void endCompiler() {
 }
 
 static void expression();
+static void statement();
+static void declaration();
 static ParseRule* getRule(TokenType type);
 
 static void parsePrecedence(Precedence precedence) {
@@ -126,28 +162,78 @@ static void parsePrecedence(Precedence precedence) {
         error("Expect expression.");
         return;
     }
-    prefixRule();
+    bool canAssign = (precedence <= PREC_ASSIGNMENT);
+    prefixRule(canAssign);
 
     while (precedence <= getRule(parser.current.type)->precedence) {
         advance();
         ParseFn infixRule = getRule(parser.previous.type)->infix;
-        infixRule();
+        infixRule(canAssign);
+    }
+    if (canAssign && match(TOKEN_EQUAL)) {
+        error("Invalid assignment target.");
     }
 }
+static uint32_t parseVariable(char const* errorMessage) {
+    consume(TOKEN_IDENTIFIER, errorMessage);
+    return identifierConstant(&parser.previous);
+}
+static void defineVariable(uint32_t global) {
+    emitConstantOps(OP_DEFINE_GLOBAL, OP_DEFINE_GLOBAL_LONG, global);
+}
+
+static void printStatement() {
+    expression();
+    consume(TOKEN_SEMICOLON, "Expect ';' after value.");
+    emitByte(OP_PRINT);
+}
+static void expressionStatement() {
+    expression();
+    consume(TOKEN_SEMICOLON, "Expect ';' after expression.");
+    emitByte(OP_POP);
+}
+static void statement() {
+    if (match(TOKEN_PRINT)) {
+        printStatement();
+    } else {
+        expressionStatement();
+    }
+}
+
+
+static void varDeclaration() {
+    uint32_t global = parseVariable("Expect variable name.");
+
+    if (match(TOKEN_EQUAL)) {
+        expression();
+    } else {
+        emitByte(OP_NIL);
+    }
+    consume(TOKEN_SEMICOLON, "Expect ';' after variable declaration.");
+
+    defineVariable(global);
+}
+static void declaration() {
+    if (match(TOKEN_VAR)) {
+        varDeclaration();
+    } else {
+        statement();
+    }
+    if (parser.panicMode) synchronize();
+}
+
 
 static void expression() {
     parsePrecedence(PREC_ASSIGNMENT);
 }
-
-static void ternary() {
+static void ternary(bool canAssign) {
     parsePrecedence(PREC_ASSIGNMENT);
     consume(TOKEN_COLON, "Expect ':' after the true branch of conditional operator");
     parsePrecedence(PREC_ASSIGNMENT);
 
     emitByte(OP_TERNARY);
 }
-
-static void binary() {
+static void binary(bool canAssign) {
     TokenType operatorType = parser.previous.type;
     ParseRule const* rule = getRule(operatorType);
     parsePrecedence((Precedence)(rule->precedence + 1));
@@ -166,8 +252,7 @@ static void binary() {
         default: return;
     }
 }
-
-static void unary() {
+static void unary(bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
     parsePrecedence(PREC_UNARY);
@@ -178,17 +263,27 @@ static void unary() {
         default: return;
     }
 }
-
-static void number() {
+static void number(bool canAssign) {
     double value = strtod(parser.previous.start, nullptr);
     emitConstant(NUMBER_VAL(value));
 }
-
-static void string() {
+static void string(bool canAssign) {
     emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
 }
+static void namedVariable(Token name, bool canAssign) {
+    uint32_t arg = identifierConstant(&name);
 
-static void literal() {
+    if (canAssign && match(TOKEN_EQUAL)) {
+        expression();
+        emitConstantOps(OP_SET_GLOBAL, OP_SET_GLOBAL_LONG, arg);
+    } else {
+        emitConstantOps(OP_GET_GLOBAL, OP_GET_GLOBAL_LONG, arg);
+    }
+}
+static void variable(bool canAssign) {
+    namedVariable(parser.previous, canAssign);
+}
+static void literal(bool canAssign) {
     switch (parser.previous.type) {
         case TOKEN_NIL: emitByte(OP_NIL); break;
         case TOKEN_TRUE: emitByte(OP_TRUE); break;
@@ -196,8 +291,7 @@ static void literal() {
         default: return;
     }
 }
-
-static void grouping() {
+static void grouping(bool canAssign) {
     expression();
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
@@ -216,7 +310,7 @@ ParseRule rules[] = {
         [TOKEN_STAR]          = {nullptr,     binary,    PREC_FACTOR},
         [TOKEN_BANG]          = {unary,       nullptr,   PREC_NONE},
         [TOKEN_BANG_EQUAL]    = {nullptr,     binary,    PREC_EQUALITY},
-        [TOKEN_EQUAL]         = {nullptr,     nullptr,   PREC_ASSIGNMENT},
+        [TOKEN_EQUAL]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_EQUAL_EQUAL]   = {nullptr,     binary,    PREC_EQUALITY},
         [TOKEN_GREATER]       = {nullptr,     binary,    PREC_COMPARISON},
         [TOKEN_GREATER_EQUAL] = {nullptr,     binary,    PREC_COMPARISON},
@@ -224,7 +318,7 @@ ParseRule rules[] = {
         [TOKEN_LESS_EQUAL]    = {nullptr,     binary,    PREC_COMPARISON},
         [TOKEN_COLON]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_QUESTION]      = {nullptr,     ternary,   PREC_TERNARY},
-        [TOKEN_IDENTIFIER]    = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_IDENTIFIER]    = {variable,    nullptr,   PREC_NONE},
         [TOKEN_STRING]        = {string,      nullptr,   PREC_NONE},
         [TOKEN_NUMBER]        = {number,      nullptr,   PREC_NONE},
         [TOKEN_AND]           = {nullptr,     nullptr,   PREC_NONE},
@@ -256,8 +350,9 @@ bool compile(char const* source, Chunk* chunk) {
     compilingChunk = chunk;
 
     advance();
-    expression();
-    consume(TOKEN_EOF, "Expect end of expression.");
+    while (!match(TOKEN_EOF)) {
+        declaration();
+    }
 
     endCompiler();
     return !parser.hadError;

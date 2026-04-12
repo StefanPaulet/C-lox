@@ -25,15 +25,18 @@ static ObjString* allocateString(int length) {
 }
 
 ObjString* copyString(char const* chars, int length) {
-    uint32_t hash = hashString(chars, length);
-    ObjString* interned = tableFindString(&vm.strings, chars, length, hash);
-    if (interned != nullptr) {
-        return interned;
-    }
-
     ObjString* string = allocateString(length);
     memcpy(string->chars, chars, length);
     string->chars[length] = '\0';
+
+    uint32_t hash = hashString(string->chars, length);
+    ObjString* interned = tableFindString(&vm.strings, string->chars, length, hash);
+    if (interned != nullptr) {
+        vm.objects = vm.objects->next;
+        reallocate(string, (sizeof(ObjString) + length + 1), 0);
+        return interned;
+    }
+
     string->hash = hash;
     tableSet(&vm.strings, string, NIL_VAL);
 
