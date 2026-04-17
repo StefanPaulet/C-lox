@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include <sys/resource.h>
 
 VM vm;
 
@@ -152,8 +153,28 @@ static InterpretResult run() {
             case OP_TRUE: push(BOOL_VAL(true)); break;
             case OP_FALSE: push(BOOL_VAL(false)); break;
             case OP_POP: pop(); break;
+            case OP_GET_LOCAL: {
+                uint8_t slot = READ_BYTE();
+                push(vm.stack[slot]);
+                break;
+            }
+            case OP_GET_LOCAL_LONG: {
+                uint32_t slot = READ_LONG_BYTE();
+                push(vm.stack[slot]);
+                break;
+            }
+            case OP_SET_LOCAL: {
+                uint8_t slot = READ_BYTE();
+                vm.stack[slot] = peek(0);
+                break;
+            }
+            case OP_SET_LOCAL_LONG: {
+                uint32_t slot = READ_LONG_BYTE();
+                vm.stack[slot] = peek(0);
+                break;
+            }
             case OP_GET_GLOBAL: {
-                uint32_t globalIdx = READ_BYTE();
+                uint8_t globalIdx = READ_BYTE();
                 RETURN_IF_ERR(getGlobal(globalIdx));
                 break;
             }
@@ -163,7 +184,7 @@ static InterpretResult run() {
                 break;
             }
             case OP_SET_GLOBAL: {
-                uint32_t globalIdx = READ_BYTE();
+                uint8_t globalIdx = READ_BYTE();
                 RETURN_IF_ERR(setGlobal(globalIdx));
                 break;
             }
@@ -173,7 +194,7 @@ static InterpretResult run() {
                 break;
             }
             case OP_DEFINE_GLOBAL: {
-                uint32_t globalIdx = READ_BYTE();
+                uint8_t globalIdx = READ_BYTE();
                 defineGlobal(globalIdx);
                 break;
             }
@@ -245,6 +266,16 @@ Value pop() {
 InterpretResult interpret(char const* source) {
     Chunk chunk;
     initChunk(&chunk);
+
+    const rlim_t stackSize = INT32_MAX;
+    struct rlimit rl;
+    int stackResult = getrlimit(RLIMIT_STACK, &rl);
+    if (stackResult != 0) {
+        runtimeError("Could not give enough stack space for VM.");
+        return INTERPRET_RUNTIME_ERROR;
+    }
+    rl.rlim_cur = stackSize;
+    setrlimit(RLIMIT_STACK, &rl);
 
     if(!compile(source, &chunk)) {
         freeChunk(&chunk);

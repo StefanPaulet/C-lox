@@ -10,6 +10,7 @@
 #include "vm.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct {
     Token current;
@@ -17,6 +18,17 @@ typedef struct {
     bool hadError;
     bool panicMode;
 } Parser;
+
+typedef struct {
+    Token name;
+    int depth;
+} Local;
+
+typedef struct {
+    Local locals[UINT24_COUNT];
+    int localCount;
+    int scopeDepth;
+} Compiler;
 
 typedef enum {
     PREC_NONE,
@@ -42,6 +54,7 @@ typedef struct {
 
 Parser parser;
 Chunk* compilingChunk;
+Compiler* current = nullptr;
 
 
 static void errorAt(Token const* at, char const* message) {
@@ -118,15 +131,60 @@ static Chunk* currentChunk() {
     return compilingChunk;
 }
 
-static uint32_t identifierConstant(Token const* name) {
+static int identifierConstant(Token const* name) {
     ObjString* string = copyString(name->start, name->length);
     Value val;
     if (tableGet(&vm.globalNames, string, &val)) {
-        return (uint32_t)AS_NUMBER(val);
+        return (int)AS_NUMBER(val);
     }
     tableSet(&vm.globalNames, string, NUMBER_VAL((double)vm.globalVals.size));
     writeValueArray(&vm.globalVals, EMPTY_VAL);
     return vm.globalVals.size - 1;
+}
+static bool identifiersEqual(Token const* a, Token const* b) {
+    if (a->length != b->length) return false;
+    return memcmp(a->start, b->start, a->length) == 0;
+}
+static int resolveLocal(Compiler const* compiler, Token const* name) {
+    for (int idx = compiler->localCount - 1; idx >= 0; --idx) {
+        Local const* local = &compiler->locals[idx];
+        if (identifiersEqual(name, &local->name)) {
+            if (local->depth == -1) {
+                error("Can't read local variable in its own initializer.");
+            }
+            return idx;
+        }
+    }
+    return -1;
+}
+static void addLocal(Token name) {
+    if (current->localCount == UINT24_COUNT) {
+        error("Too many local variables in function.");
+        return;
+    }
+
+    Local* newLocal = &current->locals[current->localCount++];
+    newLocal->name = name;
+    newLocal->depth = -1;
+}
+static void declareVariable() {
+    if (current->scopeDepth == 0) return;
+
+    Token const* name = &parser.previous;
+    for (int idx = current->localCount - 1; idx >= 0; --idx) {
+        Local const* local = &current->locals[idx];
+        if (local->depth != -1 && local->depth < current->scopeDepth) {
+            break;
+        }
+        if (identifiersEqual(name, &local->name)) {
+            error("Already a variable with this name in this scope.");
+        }
+    }
+
+    addLocal(*name);
+}
+static void markInitialized() {
+    current->locals[current->localCount - 1].depth = current->scopeDepth;
 }
 
 static void emitByte(uint8_t byte) {
@@ -137,7 +195,7 @@ static void emitBytes(uint8_t byte1, uint8_t byte2) {
     emitByte(byte2);
 }
 static void emitReturn() { emitByte(OP_RETURN); }
-static void emitConstantOps(OpCode shortCode, OpCode longCode, uint32_t constant) {
+static void emitConstantOps(OpCode shortCode, OpCode longCode, int constant) {
     if (constant < 256) {
         emitBytes((uint8_t)shortCode, (uint8_t)constant);
         return;
@@ -149,6 +207,11 @@ static void emitConstant(Value value) {
     int constant = addConstant(currentChunk(), value);
     emitConstantOps(OP_CONSTANT, OP_LONG_CONSTANT, constant);
 }
+static void initCompiler(Compiler* compiler) {
+    compiler->localCount = 0;
+    compiler->scopeDepth = 0;
+    current = compiler;
+}
 static void endCompiler() {
     emitReturn();
 #ifdef DEBUG_PRINT_CODE
@@ -156,6 +219,17 @@ static void endCompiler() {
         disassembleChunk(currentChunk(), "code");
     }
 #endif
+}
+
+static void beginScope() { ++current->scopeDepth; }
+static void endScope() {
+    --current->scopeDepth;
+
+    while (current->localCount > 0 &&
+        current->locals[current->localCount - 1].depth > current->scopeDepth) {
+        emitByte(OP_POP);
+        --current->localCount;
+    }
 }
 
 static void expression();
@@ -184,9 +258,17 @@ static void parsePrecedence(Precedence precedence) {
 }
 static uint32_t parseVariable(char const* errorMessage) {
     consume(TOKEN_IDENTIFIER, errorMessage);
+
+    declareVariable();
+    if (current->scopeDepth > 0) return 0;
+
     return identifierConstant(&parser.previous);
 }
 static void defineVariable(uint32_t global) {
+    if (current->scopeDepth > 0) {
+        markInitialized();
+        return;
+    }
     emitConstantOps(OP_DEFINE_GLOBAL, OP_DEFINE_GLOBAL_LONG, global);
 }
 
@@ -200,14 +282,24 @@ static void expressionStatement() {
     consume(TOKEN_SEMICOLON, "Expect ';' after expression.");
     emitByte(OP_POP);
 }
+static void block() {
+    while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
+        declaration();
+    }
+    consume(TOKEN_RIGHT_BRACE, "Expect '}' after block.");
+}
+
 static void statement() {
     if (match(TOKEN_PRINT)) {
         printStatement();
+    } else if (match(TOKEN_LEFT_BRACE)) {
+        beginScope();
+        block();
+        endScope();
     } else {
         expressionStatement();
     }
 }
-
 
 static void varDeclaration() {
     uint32_t global = parseVariable("Expect variable name.");
@@ -279,13 +371,24 @@ static void string(bool canAssign) {
     emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
 }
 static void namedVariable(Token name, bool canAssign) {
-    uint32_t arg = identifierConstant(&name);
+    uint8_t getOp;
+    uint8_t setOp;
+    int arg = resolveLocal(current, &name);
+
+    if (arg != -1) {
+        getOp = OP_GET_LOCAL;
+        setOp = OP_SET_LOCAL;
+    } else {
+        arg = identifierConstant(&name);
+        getOp = OP_GET_GLOBAL;
+        setOp = OP_SET_GLOBAL;
+    }
 
     if (canAssign && match(TOKEN_EQUAL)) {
         expression();
-        emitConstantOps(OP_SET_GLOBAL, OP_SET_GLOBAL_LONG, arg);
+        emitConstantOps(setOp, setOp + 1, arg);
     } else {
-        emitConstantOps(OP_GET_GLOBAL, OP_GET_GLOBAL_LONG, arg);
+        emitConstantOps(getOp, getOp + 1, arg);
     }
 }
 static void variable(bool canAssign) {
@@ -353,6 +456,8 @@ static ParseRule* getRule(TokenType type) { return &rules[type]; }
 
 bool compile(char const* source, Chunk* chunk) {
     initScanner(source);
+    Compiler compiler;
+    initCompiler(&compiler);
     parser.hadError = false;
     parser.panicMode = false;
     compilingChunk = chunk;

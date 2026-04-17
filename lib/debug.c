@@ -39,12 +39,26 @@ static int constantGlobalInstruction(char const* name, Chunk const* chunk, int o
 }
 
 static int longConstantGlobalInstruction(char const* name, Chunk const* chunk, int offset) {
-    int constant = chunk->code[offset + 1] |
+    uint32_t constant = chunk->code[offset + 1] |
                    (chunk->code[offset + 2] << 8) |
                    (chunk->code[offset + 3] << 16);
     printf("%-16s %4d '", name, constant);
     printValue(vm.globalVals.values[constant]);
     printf("'\n");
+    return offset + 4;
+}
+
+static int byteInstruction(char const* name, Chunk const* chunk, int offset) {
+    uint8_t slot = chunk->code[offset + 1];
+    printf("%-16s %4d\n", name, slot);
+    return offset + 2;
+}
+
+static int longByteInstruction(char const* name, Chunk const* chunk, int offset) {
+    uint32_t slot = chunk->code[offset + 1] |
+                        (chunk->code[offset + 2] << 8) |
+                        (chunk->code[offset + 3] << 16);
+    printf("%-16s %4d\n", name, slot);
     return offset + 4;
 }
 
@@ -78,6 +92,14 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return simpleInstruction("OP_FALSE", offset);
         case OP_POP:
             return simpleInstruction("OP_POP", offset);
+        case OP_GET_LOCAL:
+            return byteInstruction("OP_GET_LOCAL", chunk, offset);
+        case OP_GET_LOCAL_LONG:
+            return longByteInstruction("OP_GET_LOCAL_LONG", chunk, offset);
+        case OP_SET_LOCAL:
+            return byteInstruction("OP_SET_LOCAL", chunk, offset);
+        case OP_SET_LOCAL_LONG:
+            return longByteInstruction("OP_SET_LOCAL_LONG", chunk, offset);
         case OP_GET_GLOBAL:
             return constantGlobalInstruction("OP_GET_GLOBAL", chunk, offset);
         case OP_GET_GLOBAL_LONG:
