@@ -22,6 +22,7 @@ typedef struct {
 typedef struct {
     Token name;
     int depth;
+    bool constant;
 } Local;
 
 typedef struct {
@@ -131,14 +132,14 @@ static Chunk* currentChunk() {
     return compilingChunk;
 }
 
-static int identifierConstant(Token const* name) {
+static int identifierConstant(Token const* name, bool isConstant) {
     ObjString* string = copyString(name->start, name->length);
     Value val;
     if (tableGet(&vm.globalNames, string, &val)) {
         return (int)AS_NUMBER(val);
     }
     tableSet(&vm.globalNames, string, NUMBER_VAL((double)vm.globalVals.size));
-    writeValueArray(&vm.globalVals, EMPTY_VAL);
+    writeValueArray(&vm.globalVals, EMPTY_VAL(isConstant));
     return vm.globalVals.size - 1;
 }
 static bool identifiersEqual(Token const* a, Token const* b) {
@@ -157,7 +158,7 @@ static int resolveLocal(Compiler const* compiler, Token const* name) {
     }
     return -1;
 }
-static void addLocal(Token name) {
+static void addLocal(Token name, bool isConstant) {
     if (current->localCount == UINT24_COUNT) {
         error("Too many local variables in function.");
         return;
@@ -166,8 +167,9 @@ static void addLocal(Token name) {
     Local* newLocal = &current->locals[current->localCount++];
     newLocal->name = name;
     newLocal->depth = -1;
+    newLocal->constant = isConstant;
 }
-static void declareVariable() {
+static void declareVariable(bool isConstant) {
     if (current->scopeDepth == 0) return;
 
     Token const* name = &parser.previous;
@@ -181,7 +183,7 @@ static void declareVariable() {
         }
     }
 
-    addLocal(*name);
+    addLocal(*name, isConstant);
 }
 static void markInitialized() {
     current->locals[current->localCount - 1].depth = current->scopeDepth;
@@ -256,15 +258,15 @@ static void parsePrecedence(Precedence precedence) {
         error("Invalid assignment target.");
     }
 }
-static uint32_t parseVariable(char const* errorMessage) {
+static int parseVariable(char const* errorMessage, bool isConstant) {
     consume(TOKEN_IDENTIFIER, errorMessage);
 
-    declareVariable();
+    declareVariable(isConstant);
     if (current->scopeDepth > 0) return 0;
 
-    return identifierConstant(&parser.previous);
+    return identifierConstant(&parser.previous, isConstant);
 }
-static void defineVariable(uint32_t global) {
+static void defineVariable(int global) {
     if (current->scopeDepth > 0) {
         markInitialized();
         return;
@@ -302,7 +304,8 @@ static void statement() {
 }
 
 static void varDeclaration() {
-    uint32_t global = parseVariable("Expect variable name.");
+    bool isConstant = (parser.previous.type == TOKEN_VAL);
+    int global = parseVariable("Expect variable name.", isConstant);
 
     if (match(TOKEN_EQUAL)) {
         expression();
@@ -314,7 +317,7 @@ static void varDeclaration() {
     defineVariable(global);
 }
 static void declaration() {
-    if (match(TOKEN_VAR)) {
+    if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
         varDeclaration();
     } else {
         statement();
@@ -374,17 +377,28 @@ static void namedVariable(Token name, bool canAssign) {
     uint8_t getOp;
     uint8_t setOp;
     int arg = resolveLocal(current, &name);
+    bool isConstantValue = false;
 
     if (arg != -1) {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
+        if (current->locals[arg].constant) {
+            isConstantValue = true;
+        }
     } else {
-        arg = identifierConstant(&name);
+        arg = identifierConstant(&name, false);
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
+        if (AS_BOOL(vm.globalVals.values[arg])) {
+            isConstantValue = true;
+        }
     }
 
     if (canAssign && match(TOKEN_EQUAL)) {
+        if (isConstantValue) {
+            error("Cannot assign to value.");
+        }
+
         expression();
         emitConstantOps(setOp, setOp + 1, arg);
     } else {
@@ -447,6 +461,7 @@ ParseRule rules[] = {
         [TOKEN_THIS]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_TRUE]          = {literal,     nullptr,   PREC_NONE},
         [TOKEN_VAR]           = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_VAL]           = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_WHILE]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_ERROR]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_EOF]           = {nullptr,     nullptr,   PREC_NONE},

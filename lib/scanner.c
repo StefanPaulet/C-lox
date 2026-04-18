@@ -146,7 +146,18 @@ static TokenType identifierType() {
             }
             break;
         }
-        case 'v': return checkKeyword(1, 2, "ar", TOKEN_VAR);
+        case 'v': {
+            if (scanner.current - scanner.start > 2) {
+                if (*(scanner.start + 1) == 'a') {
+                    switch (*(scanner.start + 2)) {
+                        case 'r': return TOKEN_VAR;
+                        case 'l': return TOKEN_VAL;
+                        default: break;
+                    }
+                }
+            }
+            break;
+        }
         case 'w': return checkKeyword(1, 4, "hile", TOKEN_WHILE);
         default: break;
     }
