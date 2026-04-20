@@ -189,6 +189,16 @@ static void markInitialized() {
     current->locals[current->localCount - 1].depth = current->scopeDepth;
 }
 
+static void patchJump(int offset) {
+    int jump = currentChunk()->size - offset - 2;
+    if (jump > UINT16_MAX) {
+        error("Too much code to jump over");
+    }
+
+    currentChunk()->code[offset] = jump & 0xFF;
+    currentChunk()->code[offset + 1] = (jump >> 8) & 0xFF;
+}
+
 static void emitByte(uint8_t byte) {
     writeChunk(currentChunk(), byte, parser.previous.line);
 }
@@ -209,6 +219,22 @@ static void emitConstant(Value value) {
     int constant = addConstant(currentChunk(), value);
     emitConstantOps(OP_CONSTANT, OP_LONG_CONSTANT, constant);
 }
+static int emitJump(uint8_t instruction) {
+    emitByte(instruction);
+    emitByte(0xFF);
+    emitByte(0xFF);
+    return currentChunk()->size - 2;
+}
+static void emitLoop(int loopStart) {
+    emitByte(OP_LOOP);
+
+    int offset = currentChunk()->size - loopStart + 2;
+    if (offset > UINT16_MAX) error("Loop body too large.");
+
+    emitByte((uint8_t)(offset & 0xFF));
+    emitByte((uint8_t)((offset >> 8) & 0xFF));
+}
+
 static void initCompiler(Compiler* compiler) {
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
@@ -237,6 +263,7 @@ static void endScope() {
 static void expression();
 static void statement();
 static void declaration();
+static void varDeclaration();
 static ParseRule* getRule(TokenType type);
 
 static void parsePrecedence(Precedence precedence) {
@@ -284,6 +311,81 @@ static void expressionStatement() {
     consume(TOKEN_SEMICOLON, "Expect ';' after expression.");
     emitByte(OP_POP);
 }
+static void ifStatement() {
+    consume(TOKEN_LEFT_PAREN, "Expect '(' after 'if'.");
+    expression();
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after condition.");
+
+    int thenJump = emitJump(OP_JUMP_IF_FALSE);
+    emitByte(OP_POP);
+    statement();
+
+    int elseJump = emitJump(OP_JUMP);
+    patchJump(thenJump);
+    emitByte(OP_POP);
+    if (match(TOKEN_ELSE)) statement();
+    patchJump(elseJump);
+}
+static void whileStatement() {
+    int loopStart = currentChunk()->size;
+
+    consume(TOKEN_LEFT_PAREN, "Expect '(' after 'while'.");
+    expression();
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after condition.");
+
+    int exitJump = emitJump(OP_JUMP_IF_FALSE);
+    emitByte(OP_POP);
+
+    statement();
+    emitLoop(loopStart);
+
+    patchJump(exitJump);
+    emitByte(OP_POP);
+}
+static void forStatement() {
+    beginScope();
+
+    consume(TOKEN_LEFT_PAREN, "Expect '(' after 'for'.");
+
+    if (match(TOKEN_SEMICOLON)) {}
+    else if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
+        varDeclaration();
+    } else {
+        expressionStatement();
+    }
+
+    int loopStart = currentChunk()->size;
+    int exitJump = -1;
+    if (!match(TOKEN_SEMICOLON)) {
+        expression();
+        consume(TOKEN_SEMICOLON, "Expect ';' after loop condition.");
+
+        exitJump = emitJump(OP_JUMP_IF_FALSE);
+        emitByte(OP_POP);
+    }
+
+    if (!match(TOKEN_RIGHT_PAREN)) {
+        int bodyJump = emitJump(OP_JUMP);
+        int incrementStart = currentChunk()->size;
+        expression();
+        emitByte(OP_POP);
+        consume(TOKEN_RIGHT_PAREN, "Expect ')' after for clauses.");
+
+        emitLoop(loopStart);
+        loopStart = incrementStart;
+        patchJump(bodyJump);
+    }
+
+    statement();
+    emitLoop(loopStart);
+
+    if (exitJump != -1) {
+        patchJump(exitJump);
+        emitByte(OP_POP);
+    }
+
+    endScope();
+}
 static void block() {
     while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
         declaration();
@@ -294,6 +396,12 @@ static void block() {
 static void statement() {
     if (match(TOKEN_PRINT)) {
         printStatement();
+    } else if (match(TOKEN_IF)) {
+        ifStatement();
+    } else if (match(TOKEN_WHILE)) {
+        whileStatement();
+    } else if (match(TOKEN_FOR)) {
+        forStatement();
     } else if (match(TOKEN_LEFT_BRACE)) {
         beginScope();
         block();
@@ -335,6 +443,24 @@ static void ternary(bool canAssign) {
     parsePrecedence(PREC_ASSIGNMENT);
 
     emitByte(OP_TERNARY);
+}
+static void and_(bool canAssign) {
+    int endJump = emitJump(OP_JUMP_IF_FALSE);
+
+    emitByte(OP_POP);
+    parsePrecedence(PREC_AND);
+
+    patchJump(endJump);
+}
+static void or_(bool canAssign) {
+    int elseJump = emitJump(OP_JUMP_IF_FALSE);
+    int endJump = emitJump(OP_JUMP);
+
+    patchJump(elseJump);
+    emitByte(OP_POP);
+
+    parsePrecedence(PREC_OR);
+    patchJump(endJump);
 }
 static void binary(bool canAssign) {
     TokenType operatorType = parser.previous.type;
@@ -446,7 +572,7 @@ ParseRule rules[] = {
         [TOKEN_IDENTIFIER]    = {variable,    nullptr,   PREC_NONE},
         [TOKEN_STRING]        = {string,      nullptr,   PREC_NONE},
         [TOKEN_NUMBER]        = {number,      nullptr,   PREC_NONE},
-        [TOKEN_AND]           = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_AND]           = {nullptr,     and_,      PREC_AND},
         [TOKEN_CLASS]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_ELSE]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_FALSE]         = {literal,     nullptr,   PREC_NONE},
@@ -454,7 +580,7 @@ ParseRule rules[] = {
         [TOKEN_FUN]           = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_IF]            = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_NIL]           = {literal,     nullptr,   PREC_NONE},
-        [TOKEN_OR]            = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_OR]            = {nullptr,     or_,       PREC_OR},
         [TOKEN_PRINT]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_RETURN]        = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_SUPER]         = {nullptr,     nullptr,   PREC_NONE},

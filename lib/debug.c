@@ -62,6 +62,12 @@ static int longByteInstruction(char const* name, Chunk const* chunk, int offset)
     return offset + 4;
 }
 
+static int jumpInstruction(char const* name, int sign, Chunk const* chunk, int offset) {
+    uint16_t jump = (uint16_t)(chunk->code[offset + 1] | (chunk->code[offset + 2] << 8));
+    printf("%-16s %4d -> %d\n", name, offset, offset + 3 + sign * jump);
+    return offset + 3;
+}
+
 void disassembleChunk(Chunk const* chunk, char const* name) {
     printf("== %s ==\n", name);
 
@@ -132,6 +138,12 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return simpleInstruction("OP_NOT", offset);
         case OP_TERNARY:
             return simpleInstruction("OP_TERNARY", offset);
+        case OP_JUMP:
+            return jumpInstruction("OP_JUMP", 1, chunk, offset);
+        case OP_JUMP_IF_FALSE:
+            return jumpInstruction("OP_JUMP_IF_FALSE", 1, chunk, offset);
+        case OP_LOOP:
+            return jumpInstruction("OP_LOOP", -1, chunk, offset);
         case OP_PRINT:
             return simpleInstruction("OP_PRINT", offset);
         case OP_RETURN:
