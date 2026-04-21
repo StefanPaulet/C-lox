@@ -224,6 +224,10 @@ static InterpretResult run() {
                 printf("\n");
                 break;
             }
+            case OP_DUP: {
+                push(peek(0));
+                break;
+            }
             case OP_JUMP: {
                 uint16_t offset = READ_SHORT();
                 vm.ip += offset;

@@ -36,6 +36,7 @@ typedef enum {
     OP_NOT,
     OP_TERNARY,
     OP_PRINT,
+    OP_DUP,
     OP_JUMP,
     OP_JUMP_IF_FALSE,
     OP_LOOP,

@@ -138,6 +138,8 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return simpleInstruction("OP_NOT", offset);
         case OP_TERNARY:
             return simpleInstruction("OP_TERNARY", offset);
+        case OP_DUP:
+            return simpleInstruction("OP_DUP", offset);
         case OP_JUMP:
             return jumpInstruction("OP_JUMP", 1, chunk, offset);
         case OP_JUMP_IF_FALSE:

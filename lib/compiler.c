@@ -386,6 +386,71 @@ static void forStatement() {
 
     endScope();
 }
+static void switchStatement() {
+    int const MAX_LABEL_COUNT = 256;
+
+    enum {
+        NONE, CASE, DEFAULT
+    } state = NONE;
+
+    int labelsToPatch[MAX_LABEL_COUNT];
+    int currLabelCount = 0;
+    int lastCaseJump = -1;
+
+    consume(TOKEN_LEFT_PAREN, "Expect '(' after switch.");
+    expression();
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after switch expression.");
+    consume(TOKEN_LEFT_BRACE, "Expect '{' after switch clause.");
+
+    while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
+        TokenType lastType = TOKEN_ERROR;
+        if (match(TOKEN_DEFAULT) || match(TOKEN_CASE)) {
+            lastType = parser.previous.type;
+            if (state == CASE) {
+                labelsToPatch[currLabelCount++] = emitJump(OP_JUMP);
+                patchJump(lastCaseJump);
+                emitByte(OP_POP);
+            }
+        }
+        if (lastType == TOKEN_DEFAULT) {
+            if (state == DEFAULT) error("Cannot have default more than 1 time in switch.");
+
+            state = DEFAULT;
+            consume(TOKEN_COLON, "Expect ':' after default.");
+            statement();
+            continue;
+        }
+        if (lastType == TOKEN_CASE) {
+            if (state == DEFAULT) error("Default should be the last label in a switch.");
+
+            state = CASE;
+            if (currLabelCount >= MAX_LABEL_COUNT) error("Too many labels in switch.");
+
+            emitByte(OP_DUP);
+            expression();
+            consume(TOKEN_COLON, "Expect ':' after case value.");
+
+            emitByte(OP_EQUAL);
+            lastCaseJump = emitJump(OP_JUMP_IF_FALSE);
+
+            continue;
+        }
+        if (state == NONE) {
+            errorAtCurrent("Cannot have statements prior to any labels.");
+        }
+        statement();
+    }
+    consume(TOKEN_RIGHT_BRACE, "Expect '}' after switch labels.");
+
+    if (state == CASE) {
+        patchJump(lastCaseJump);
+    }
+
+    for (int idx = 0; idx < currLabelCount; ++idx) {
+        patchJump(labelsToPatch[idx]);
+    }
+    emitByte(OP_POP);
+}
 static void block() {
     while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
         declaration();
@@ -402,6 +467,8 @@ static void statement() {
         whileStatement();
     } else if (match(TOKEN_FOR)) {
         forStatement();
+    } else if (match(TOKEN_SWITCH)) {
+        switchStatement();
     } else if (match(TOKEN_LEFT_BRACE)) {
         beginScope();
         block();
@@ -573,6 +640,7 @@ ParseRule rules[] = {
         [TOKEN_STRING]        = {string,      nullptr,   PREC_NONE},
         [TOKEN_NUMBER]        = {number,      nullptr,   PREC_NONE},
         [TOKEN_AND]           = {nullptr,     and_,      PREC_AND},
+        [TOKEN_CASE]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_CLASS]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_ELSE]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_FALSE]         = {literal,     nullptr,   PREC_NONE},
@@ -584,6 +652,7 @@ ParseRule rules[] = {
         [TOKEN_PRINT]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_RETURN]        = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_SUPER]         = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_SWITCH]        = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_THIS]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_TRUE]          = {literal,     nullptr,   PREC_NONE},
         [TOKEN_VAR]           = {nullptr,     nullptr,   PREC_NONE},
