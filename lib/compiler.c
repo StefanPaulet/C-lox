@@ -26,9 +26,15 @@ typedef struct {
 } Local;
 
 typedef struct {
-    Local locals[UINT24_COUNT];
+    int depth;
+    int startPosition;
+} LoopInfo;
+
+typedef struct {
+    Local locals[UINT16_COUNT];
     int localCount;
     int scopeDepth;
+    LoopInfo loopInfo;
 } Compiler;
 
 typedef enum {
@@ -159,7 +165,7 @@ static int resolveLocal(Compiler const* compiler, Token const* name) {
     return -1;
 }
 static void addLocal(Token name, bool isConstant) {
-    if (current->localCount == UINT24_COUNT) {
+    if (current->localCount == UINT16_COUNT) {
         error("Too many local variables in function.");
         return;
     }
@@ -238,6 +244,8 @@ static void emitLoop(int loopStart) {
 static void initCompiler(Compiler* compiler) {
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
+    compiler->loopInfo.depth = -1;
+    compiler->loopInfo.startPosition = 0;
     current = compiler;
 }
 static void endCompiler() {
@@ -336,7 +344,14 @@ static void whileStatement() {
     int exitJump = emitJump(OP_JUMP_IF_FALSE);
     emitByte(OP_POP);
 
+    LoopInfo loopInfo = current->loopInfo;
+    current->loopInfo.depth = current->scopeDepth;
+    current->loopInfo.startPosition = loopStart;
+
     statement();
+
+    current->loopInfo = loopInfo;
+
     emitLoop(loopStart);
 
     patchJump(exitJump);
@@ -376,7 +391,12 @@ static void forStatement() {
         patchJump(bodyJump);
     }
 
+    LoopInfo loopInfo = current->loopInfo;
+    current->loopInfo.depth = current->scopeDepth;
+    current->loopInfo.startPosition = loopStart;
     statement();
+    current->loopInfo = loopInfo;
+
     emitLoop(loopStart);
 
     if (exitJump != -1) {
@@ -451,6 +471,21 @@ static void switchStatement() {
     }
     emitByte(OP_POP);
 }
+static void continueStatement() {
+    if (current->loopInfo.depth == -1) error("Continue statement cannot be outside a loop.");
+    consume(TOKEN_SEMICOLON, "Expect ';' after continue.");
+
+    int localCount = current->localCount;
+
+    while (localCount != 0 &&
+           current->locals[localCount - 1].depth > current->loopInfo.depth) {
+        emitByte(OP_POP);
+        --localCount;
+    }
+    emitLoop(current->loopInfo.startPosition);
+
+
+}
 static void block() {
     while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
         declaration();
@@ -469,6 +504,8 @@ static void statement() {
         forStatement();
     } else if (match(TOKEN_SWITCH)) {
         switchStatement();
+    } else if (match(TOKEN_CONTINUE)) {
+        continueStatement();
     } else if (match(TOKEN_LEFT_BRACE)) {
         beginScope();
         block();
@@ -642,6 +679,7 @@ ParseRule rules[] = {
         [TOKEN_AND]           = {nullptr,     and_,      PREC_AND},
         [TOKEN_CASE]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_CLASS]         = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_CONTINUE]      = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_ELSE]          = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_FALSE]         = {literal,     nullptr,   PREC_NONE},
         [TOKEN_FOR]           = {nullptr,     nullptr,   PREC_NONE},

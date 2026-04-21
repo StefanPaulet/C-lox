@@ -1,4 +1,16 @@
-val a = 4;
-switch(a) {
-case 1: print 2;
+for (var a = 1; a <= 5; a = a + 1) {
+    var b = a;
+
+    if (a == 3) {
+        continue;
+    }
+
+    while (b != 1) {
+        b = b - 1;
+        if (b == 3) {
+            continue;
+        }
+        print b;
+    }
+    print("======");
 }
