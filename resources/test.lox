@@ -1,16 +1,8 @@
-for (var a = 1; a <= 5; a = a + 1) {
-    var b = a;
-
-    if (a == 3) {
-        continue;
-    }
-
-    while (b != 1) {
-        b = b - 1;
-        if (b == 3) {
-            continue;
-        }
-        print b;
-    }
-    print("======");
+fun fib(n) {
+  if (n < 2) return n;
+  return fib(n - 2) + fib(n - 1);
 }
+
+var start = clock();
+print fib(30);
+print clock() - start;

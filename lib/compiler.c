@@ -30,7 +30,17 @@ typedef struct {
     int startPosition;
 } LoopInfo;
 
-typedef struct {
+typedef enum {
+    TYPE_FUNCTION,
+    TYPE_SCRIPT
+} FunctionType;
+
+typedef struct Compiler {
+    struct Compiler* enclosing;
+
+    ObjFunction* function;
+    FunctionType type;
+
     Local locals[UINT16_COUNT];
     int localCount;
     int scopeDepth;
@@ -60,9 +70,7 @@ typedef struct {
 } ParseRule;
 
 Parser parser;
-Chunk* compilingChunk;
 Compiler* current = nullptr;
-
 
 static void errorAt(Token const* at, char const* message) {
     if (parser.panicMode) return;
@@ -135,7 +143,7 @@ static void synchronize() {
 }
 
 static Chunk* currentChunk() {
-    return compilingChunk;
+    return &current->function->chunk;
 }
 
 static int identifierConstant(Token const* name, bool isConstant) {
@@ -192,6 +200,7 @@ static void declareVariable(bool isConstant) {
     addLocal(*name, isConstant);
 }
 static void markInitialized() {
+    if (current->scopeDepth == 0) return;
     current->locals[current->localCount - 1].depth = current->scopeDepth;
 }
 
@@ -212,7 +221,7 @@ static void emitBytes(uint8_t byte1, uint8_t byte2) {
     emitByte(byte1);
     emitByte(byte2);
 }
-static void emitReturn() { emitByte(OP_RETURN); }
+static void emitReturn() { emitBytes(OP_NIL, OP_RETURN); }
 static void emitConstantOps(OpCode shortCode, OpCode longCode, int constant) {
     if (constant < 256) {
         emitBytes((uint8_t)shortCode, (uint8_t)constant);
@@ -241,20 +250,35 @@ static void emitLoop(int loopStart) {
     emitByte((uint8_t)((offset >> 8) & 0xFF));
 }
 
-static void initCompiler(Compiler* compiler) {
+static void initCompiler(Compiler* compiler, FunctionType type) {
+    compiler->enclosing = current;
+    compiler->function = nullptr;
+    compiler->type = type;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->loopInfo.depth = -1;
     compiler->loopInfo.startPosition = 0;
+    compiler->function = newFunction();
     current = compiler;
+    if (type != TYPE_SCRIPT) {
+        current->function->name = copyString(parser.previous.start, parser.previous.length);
+    }
+
+    Local* local = &current->locals[current->localCount++];
+    local->depth = 0;
+    local->name.start = "";
+    local->name.length = 0;
 }
-static void endCompiler() {
+static ObjFunction* endCompiler() {
     emitReturn();
+    ObjFunction* function = current->function;
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError) {
-        disassembleChunk(currentChunk(), "code");
+        disassembleChunk(currentChunk(), function->name != nullptr ? function->name->chars : "<script>");
     }
 #endif
+    current = current->enclosing;
+    return function;
 }
 
 static void beginScope() { ++current->scopeDepth; }
@@ -307,6 +331,20 @@ static void defineVariable(int global) {
         return;
     }
     emitConstantOps(OP_DEFINE_GLOBAL, OP_DEFINE_GLOBAL_LONG, global);
+}
+static uint8_t argumentList() {
+    uint8_t argCount = 0;
+    if (!check(TOKEN_RIGHT_PAREN)) {
+        do {
+            expression();
+            if (argCount == 255) {
+                error("Can't have more than 255 arguments.");
+            }
+            ++argCount;
+        } while(match(TOKEN_COMMA));
+    }
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after arguments.");
+    return argCount;
 }
 
 static void printStatement() {
@@ -486,11 +524,48 @@ static void continueStatement() {
 
 
 }
+static void returnStatement() {
+    if (current->type == TYPE_SCRIPT) {
+        error("Can't return from top-level code.");
+    }
+    if (match(TOKEN_SEMICOLON)) {
+        emitReturn();
+    } else {
+        expression();
+        consume(TOKEN_SEMICOLON, "Expect ';' after return value.");
+        emitByte(OP_RETURN);
+    }
+}
 static void block() {
     while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
         declaration();
     }
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after block.");
+}
+
+static void function(FunctionType type) {
+    Compiler compiler;
+    initCompiler(&compiler, type);
+    beginScope();
+
+    consume(TOKEN_LEFT_PAREN, "Expect '(' after function name.");
+    if (!check(TOKEN_RIGHT_PAREN)) {
+        do {
+            ++current->function->arity;
+            if (current->function->arity > 255) {
+                errorAtCurrent("Can't have more than 255 parameters.");
+            }
+            uint8_t constant = parseVariable("Expect parameter name.", false /*Maybe true?*/);
+            defineVariable(constant);
+        } while(match(TOKEN_COMMA));
+    }
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters.");
+
+    consume(TOKEN_LEFT_BRACE, "Expect '{' before function body.");
+    block();
+
+    ObjFunction* function = endCompiler();
+    emitConstant(OBJ_VAL(function));
 }
 
 static void statement() {
@@ -506,6 +581,8 @@ static void statement() {
         switchStatement();
     } else if (match(TOKEN_CONTINUE)) {
         continueStatement();
+    } else if (match(TOKEN_RETURN)) {
+        returnStatement();
     } else if (match(TOKEN_LEFT_BRACE)) {
         beginScope();
         block();
@@ -528,9 +605,17 @@ static void varDeclaration() {
 
     defineVariable(global);
 }
+static void funDeclaration() {
+    uint8_t global = parseVariable("Expect function name.", true);
+    markInitialized();
+    function(TYPE_FUNCTION);
+    defineVariable(global);
+}
 static void declaration() {
     if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
         varDeclaration();
+    } if (match(TOKEN_FUN)) {
+        funDeclaration();
     } else {
         statement();
     }
@@ -596,6 +681,10 @@ static void unary(bool canAssign) {
         default: return;
     }
 }
+static void call(bool canAssign) {
+    uint8_t argCount = argumentList();
+    emitBytes(OP_CALL, argCount);
+}
 static void number(bool canAssign) {
     double value = strtod(parser.previous.start, nullptr);
     emitConstant(NUMBER_VAL(value));
@@ -652,7 +741,7 @@ static void grouping(bool canAssign) {
 }
 
 ParseRule rules[] = {
-        [TOKEN_LEFT_PAREN]    = {grouping,    nullptr,   PREC_NONE},
+        [TOKEN_LEFT_PAREN]    = {grouping,    call,      PREC_CALL},
         [TOKEN_RIGHT_PAREN]   = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_LEFT_BRACE]    = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_RIGHT_BRACE]   = {nullptr,     nullptr,   PREC_NONE},
@@ -702,19 +791,18 @@ ParseRule rules[] = {
 static ParseRule* getRule(TokenType type) { return &rules[type]; }
 
 
-bool compile(char const* source, Chunk* chunk) {
+ObjFunction* compile(char const* source) {
     initScanner(source);
     Compiler compiler;
-    initCompiler(&compiler);
+    initCompiler(&compiler, TYPE_SCRIPT);
     parser.hadError = false;
     parser.panicMode = false;
-    compilingChunk = chunk;
 
     advance();
     while (!match(TOKEN_EOF)) {
         declaration();
     }
 
-    endCompiler();
-    return !parser.hadError;
+    ObjFunction* function = endCompiler();
+    return parser.hadError ? nullptr : function;
 }

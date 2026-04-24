@@ -8,6 +8,17 @@
 
 static void freeObject(Obj* object) {
     switch (object->type) {
+        case OBJ_FUNCTION: {
+            ObjFunction* function = (ObjFunction*)object;
+            freeChunk(&function->chunk);
+            FREE(ObjFunction, object);
+            break;
+        }
+        case OBJ_NATIVE: {
+            ObjNative* native = (ObjNative*)object;
+            FREE(ObjNative, native);
+            break;
+        }
         case OBJ_STRING: {
             ObjString* string = (ObjString*)object;
             reallocate(string, sizeof(ObjString) + string->length + 1, 0);

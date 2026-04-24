@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 
 static void repl() {
     char line[1024];
@@ -59,6 +60,15 @@ static void runFile(char const* path) {
 }
 
 int main(int argc, char const* argv[]) {
+    const rlim_t stackSize = INT32_MAX;
+    struct rlimit rl;
+    int stackResult = getrlimit(RLIMIT_STACK, &rl);
+    if (stackResult != 0) {
+        exit(65);
+    }
+    rl.rlim_cur = stackSize;
+    setrlimit(RLIMIT_STACK, &rl);
+
     initVM();
 
     if (argc == 1) {

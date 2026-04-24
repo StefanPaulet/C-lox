@@ -24,6 +24,28 @@ static ObjString* allocateString(int length) {
     return string;
 }
 
+static void printFunction(ObjFunction const* function) {
+    if (function->name == nullptr) {
+        printf("<script>");
+        return;
+    }
+    printf("<fn %s>", function->name->chars);
+}
+
+ObjFunction* newFunction() {
+    ObjFunction* function = (ObjFunction*)allocateObject(sizeof(ObjFunction), OBJ_FUNCTION);
+    function->arity = 0;
+    function->name = nullptr;
+    initChunk(&function->chunk);
+    return function;
+}
+
+ObjNative* newNative(NativeFn function) {
+    ObjNative* native = (ObjNative*)allocateObject(sizeof(ObjNative), OBJ_NATIVE);
+    native->function = function;
+    return native;
+}
+
 ObjString* copyString(char const* chars, int length) {
     ObjString* string = allocateString(length);
     memcpy(string->chars, chars, length);
@@ -75,6 +97,14 @@ uint32_t hashString(char const* key, int length) {
 
 void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
+        case OBJ_FUNCTION: {
+            printFunction(AS_FUNCTION(value));
+            break;
+        }
+        case OBJ_NATIVE: {
+            printf("<native fn>");
+            break;
+        }
         case OBJ_STRING: {
             printf("%s", AS_CSTRING(value));
             break;

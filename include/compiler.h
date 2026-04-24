@@ -8,6 +8,6 @@
 #include "chunk.h"
 #include "object.h"
 
-bool compile(char const* source, Chunk* chunk);
+ObjFunction* compile(char const* source);
 
 #endif //CLOX_COMPILER_H
