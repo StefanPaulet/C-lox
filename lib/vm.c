@@ -49,9 +49,9 @@ static void runtimeError(const char* format, ...) {
     resetStack();
 }
 
-static void defineNative(char const* name, NativeFn function) {
+static void defineNative(char const* name, int expArgCount, NativeFn function) {
     push(OBJ_VAL(copyString(name, (int)strlen(name))));
-    push(OBJ_VAL(newNative(function)));
+    push(OBJ_VAL(newNative(expArgCount, function)));
     writeValueArray(&vm.globalVals, vm.stack[1]);
     tableSet(&vm.globalNames, AS_STRING(vm.stack[0]), NUMBER_VAL(vm.globalVals.size - 1));
     pop();
@@ -104,8 +104,12 @@ static bool call(ObjFunction* function, int argCount) {
     frame->slots = vm.stackTop - argCount - 1;
     return true;
 }
-static bool native(NativeFn native, int argCount) {
-    Value result = native(argCount, vm.stackTop - argCount);
+static bool native(ObjNative* native, int argCount) {
+    if (argCount != native->expArgCount) {
+        runtimeError("Expected %d arguments, but got %d.", native->expArgCount, argCount);
+        return false;
+    }
+    Value result = native->function(argCount, vm.stackTop - argCount);
     vm.stackTop -= argCount + 1;
     push(result);
     return true;
@@ -344,7 +348,7 @@ void initVM() {
     initValueArray(&vm.globalVals);
     initTable(&vm.strings);
 
-    defineNative("clock", clockNative);
+    defineNative("clock", 0, clockNative);
 }
 
 void freeVM() {

@@ -40,8 +40,9 @@ ObjFunction* newFunction() {
     return function;
 }
 
-ObjNative* newNative(NativeFn function) {
+ObjNative* newNative(int expArgCount, NativeFn function) {
     ObjNative* native = (ObjNative*)allocateObject(sizeof(ObjNative), OBJ_NATIVE);
+    native->expArgCount = expArgCount;
     native->function = function;
     return native;
 }
