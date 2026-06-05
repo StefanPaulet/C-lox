@@ -23,6 +23,7 @@ typedef struct {
     Token name;
     int depth;
     bool constant;
+    bool isCaptured;
 } Local;
 
 typedef struct {
@@ -35,6 +36,11 @@ typedef enum {
     TYPE_SCRIPT
 } FunctionType;
 
+typedef struct {
+    uint8_t index;
+    bool isLocal;
+} Upvalue;
+
 typedef struct Compiler {
     struct Compiler* enclosing;
 
@@ -45,6 +51,8 @@ typedef struct Compiler {
     int localCount;
     int scopeDepth;
     LoopInfo loopInfo;
+
+    Upvalue upvalues[UINT8_COUNT];
 } Compiler;
 
 typedef enum {
@@ -172,6 +180,41 @@ static int resolveLocal(Compiler const* compiler, Token const* name) {
     }
     return -1;
 }
+static int addUpvalue(Compiler* compiler, uint8_t index, bool isLocal) {
+    uint8_t upvalueCount = compiler->function->upvalueCount;
+
+    for (uint8_t i = 0; i < upvalueCount; i++) {
+        Upvalue* upvalue = &compiler->upvalues[i];
+        if (upvalue->index == index && upvalue->isLocal == isLocal) {
+            return i;
+        }
+    }
+
+    if (upvalueCount == UINT8_COUNT) {
+        error("Too many closure variables in function.");
+        return 0;
+    }
+
+    compiler->upvalues[upvalueCount].isLocal = isLocal;
+    compiler->upvalues[upvalueCount].index = index;
+    return compiler->function->upvalueCount++;
+}
+static int resolveUpvalue(Compiler* compiler, Token const* name) {
+    if (compiler->enclosing == nullptr) return -1;
+
+    int local = resolveLocal(compiler->enclosing, name);
+    if (local != -1) {
+        compiler->enclosing->locals[local].isCaptured = true;
+        return addUpvalue(compiler, local, true);
+    }
+
+    int upvalue = resolveUpvalue(compiler->enclosing, name);
+    if (upvalue != -1) {
+        return addUpvalue(compiler, upvalue, false);
+    }
+
+    return -1;
+}
 static void addLocal(Token name, bool isConstant) {
     if (current->localCount == UINT16_COUNT) {
         error("Too many local variables in function.");
@@ -182,6 +225,7 @@ static void addLocal(Token name, bool isConstant) {
     newLocal->name = name;
     newLocal->depth = -1;
     newLocal->constant = isConstant;
+    newLocal->isCaptured = false;
 }
 static void declareVariable(bool isConstant) {
     if (current->scopeDepth == 0) return;
@@ -268,6 +312,8 @@ static void initCompiler(Compiler* compiler, FunctionType type) {
     local->depth = 0;
     local->name.start = "";
     local->name.length = 0;
+    local->constant = true;
+    local->isCaptured = false;
 }
 static ObjFunction* endCompiler() {
     emitReturn();
@@ -287,7 +333,11 @@ static void endScope() {
 
     while (current->localCount > 0 &&
         current->locals[current->localCount - 1].depth > current->scopeDepth) {
-        emitByte(OP_POP);
+        if (current->locals[current->localCount - 1].isCaptured) {
+            emitByte(OP_CLOSE_UPVALUE);
+        } else {
+            emitByte(OP_POP);
+        }
         --current->localCount;
     }
 }
@@ -555,7 +605,7 @@ static void function(FunctionType type) {
             if (current->function->arity > 255) {
                 errorAtCurrent("Can't have more than 255 parameters.");
             }
-            uint8_t constant = parseVariable("Expect parameter name.", false /*Maybe true?*/);
+            int constant = parseVariable("Expect parameter name.", false /*Maybe true?*/);
             defineVariable(constant);
         } while(match(TOKEN_COMMA));
     }
@@ -565,7 +615,15 @@ static void function(FunctionType type) {
     block();
 
     ObjFunction* function = endCompiler();
-    emitConstant(OBJ_VAL(function));
+    int functionId = addConstant(currentChunk(), OBJ_VAL(function));
+    emitConstantOps(OP_CLOSURE, OP_CLOSURE_LONG, functionId);
+
+    for (int idx = 0; idx < function->upvalueCount; ++idx) {
+        emitByte(compiler.upvalues[idx].isLocal ? 1 : 0);
+
+        int constant = compiler.upvalues[idx].index;
+        emitByte((uint8_t)(constant & 0xFF));
+    }
 }
 
 static void statement() {
@@ -614,7 +672,7 @@ static void funDeclaration() {
 static void declaration() {
     if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
         varDeclaration();
-    } if (match(TOKEN_FUN)) {
+    } else if (match(TOKEN_FUN)) {
         funDeclaration();
     } else {
         statement();
@@ -704,6 +762,9 @@ static void namedVariable(Token name, bool canAssign) {
         if (current->locals[arg].constant) {
             isConstantValue = true;
         }
+    } else if ((arg = resolveUpvalue(current, &name)) != -1) {
+        getOp = OP_GET_UPVALUE;
+        setOp = OP_SET_UPVALUE;
     } else {
         arg = identifierConstant(&name, false);
         getOp = OP_GET_GLOBAL;

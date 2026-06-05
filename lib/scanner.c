@@ -168,8 +168,8 @@ static TokenType identifierType() {
             if (scanner.current - scanner.start > 2) {
                 if (*(scanner.start + 1) == 'a') {
                     switch (*(scanner.start + 2)) {
-                        case 'r': return TOKEN_VAR;
-                        case 'l': return TOKEN_VAL;
+                        case 'l': return checkKeyword(3, 0, "", TOKEN_VAL);
+                        case 'r': return checkKeyword(3, 0, "", TOKEN_VAR);
                         default: break;
                     }
                 }

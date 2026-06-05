@@ -8,10 +8,16 @@
 
 static void freeObject(Obj* object) {
     switch (object->type) {
+        case OBJ_CLOSURE: {
+            ObjClosure* closure = (ObjClosure*)object;
+            FREE_ARRAY(ObjUpvalue*, closure->upvalues, closure->upvalueCount);
+            FREE(ObjClosure, closure);
+            break;
+        }
         case OBJ_FUNCTION: {
             ObjFunction* function = (ObjFunction*)object;
             freeChunk(&function->chunk);
-            FREE(ObjFunction, object);
+            FREE(ObjFunction, function);
             break;
         }
         case OBJ_NATIVE: {
@@ -22,6 +28,10 @@ static void freeObject(Obj* object) {
         case OBJ_STRING: {
             ObjString* string = (ObjString*)object;
             reallocate(string, sizeof(ObjString) + string->length + 1, 0);
+            break;
+        }
+        case OBJ_UPVALUE: {
+            FREE(ObjUpvalue, object);
             break;
         }
     }

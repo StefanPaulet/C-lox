@@ -35,9 +35,31 @@ static void printFunction(ObjFunction const* function) {
 ObjFunction* newFunction() {
     ObjFunction* function = (ObjFunction*)allocateObject(sizeof(ObjFunction), OBJ_FUNCTION);
     function->arity = 0;
+    function->upvalueCount = 0;
     function->name = nullptr;
     initChunk(&function->chunk);
     return function;
+}
+
+ObjClosure* newClosure(ObjFunction const* function) {
+    ObjUpvalue** upvalues = ALLOCATE(ObjUpvalue*, function->upvalueCount);
+    for (int idx = 0; idx < function->upvalueCount; ++idx) {
+        upvalues[idx] = nullptr;
+    }
+
+    ObjClosure* closure = (ObjClosure*) allocateObject(sizeof(ObjClosure), OBJ_CLOSURE);
+    closure->function = function;
+    closure->upvalues = upvalues;
+    closure->upvalueCount = function->upvalueCount;
+    return closure;
+}
+
+ObjUpvalue* newUpvalue(Value* slot) {
+    ObjUpvalue* upvalue = (ObjUpvalue*) allocateObject(sizeof(ObjUpvalue), OBJ_UPVALUE);
+    upvalue->location = slot;
+    upvalue->closed = NIL_VAL;
+    upvalue->next = nullptr;
+    return upvalue;
 }
 
 ObjNative* newNative(int expArgCount, NativeFn function) {
@@ -98,6 +120,10 @@ uint32_t hashString(char const* key, int length) {
 
 void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
+        case OBJ_CLOSURE: {
+            printFunction(AS_CLOSURE(value)->function);
+            break;
+        }
         case OBJ_FUNCTION: {
             printFunction(AS_FUNCTION(value));
             break;
@@ -108,6 +134,10 @@ void printObject(Value value) {
         }
         case OBJ_STRING: {
             printf("%s", AS_CSTRING(value));
+            break;
+        }
+        case OBJ_UPVALUE: {
+            printf("upvalue");
             break;
         }
     }

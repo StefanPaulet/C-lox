@@ -18,6 +18,8 @@ typedef enum {
     OP_GET_LOCAL_LONG,
     OP_SET_LOCAL,
     OP_SET_LOCAL_LONG,
+    OP_GET_UPVALUE,
+    OP_SET_UPVALUE,
     OP_GET_GLOBAL,
     OP_GET_GLOBAL_LONG,
     OP_SET_GLOBAL,
@@ -41,6 +43,9 @@ typedef enum {
     OP_JUMP_IF_FALSE,
     OP_LOOP,
     OP_CALL,
+    OP_CLOSURE,
+    OP_CLOSURE_LONG,
+    OP_CLOSE_UPVALUE,
     OP_RETURN,
 } OpCode;
 

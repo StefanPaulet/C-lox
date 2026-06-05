@@ -68,6 +68,25 @@ static int jumpInstruction(char const* name, int sign, Chunk const* chunk, int o
     return offset + 3;
 }
 
+static int closureInstruction(char const* name, Chunk const* chunk, int offset, bool isLong) {
+    int constant = isLong ?
+               (chunk->code[offset + 1] | (chunk->code[offset + 2] << 8) | (chunk->code[offset + 3] << 16)) :
+               (chunk->code[offset + 1]);
+    printf("%-16s %4d '", name, constant);
+    printValue(chunk->constants.values[constant]);
+    printf("'\n");
+
+    offset = offset + (isLong ? 4 : 2);
+    ObjFunction* function = AS_FUNCTION(chunk->constants.values[constant]);
+    for (int idx = 0; idx < function->upvalueCount; ++idx) {
+        bool isLocal = chunk->code[offset++];
+        int index = chunk->code[offset++];
+        printf("%04d      |                     %s %d\n",
+               offset - 2, isLocal ? "local" : "upvalue", index);
+    }
+    return offset;
+}
+
 void disassembleChunk(Chunk const* chunk, char const* name) {
     printf("== %s ==\n", name);
 
@@ -106,6 +125,10 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return byteInstruction("OP_SET_LOCAL", chunk, offset);
         case OP_SET_LOCAL_LONG:
             return longByteInstruction("OP_SET_LOCAL_LONG", chunk, offset);
+        case OP_GET_UPVALUE:
+            return byteInstruction("OP_GET_UPVALUE", chunk, offset);
+        case OP_SET_UPVALUE:
+            return byteInstruction("OP_SET_UPVALUE", chunk, offset);
         case OP_GET_GLOBAL:
             return constantGlobalInstruction("OP_GET_GLOBAL", chunk, offset);
         case OP_GET_GLOBAL_LONG:
@@ -148,6 +171,12 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return jumpInstruction("OP_LOOP", -1, chunk, offset);
         case OP_CALL:
             return byteInstruction("OP_CALL", chunk, offset);
+        case OP_CLOSURE:
+            return closureInstruction("OP_CLOSURE", chunk, offset, false);
+        case OP_CLOSURE_LONG:
+            return closureInstruction("OP_CLOSURE", chunk, offset, true);
+        case OP_CLOSE_UPVALUE:
+            return simpleInstruction("OP_CLOSE_UPVALUE", offset);
         case OP_PRINT:
             return simpleInstruction("OP_PRINT", offset);
         case OP_RETURN:
