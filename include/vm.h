@@ -14,7 +14,7 @@
 #define STACK_MAX (FRAMES_MAX * UINT16_COUNT)
 
 typedef struct {
-    ObjClosure* closure;
+    Obj* callable;
     uint8_t* ip;
     Value* slots;
 } CallFrame;

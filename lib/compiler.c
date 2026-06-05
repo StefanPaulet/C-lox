@@ -616,13 +616,18 @@ static void function(FunctionType type) {
 
     ObjFunction* function = endCompiler();
     int functionId = addConstant(currentChunk(), OBJ_VAL(function));
-    emitConstantOps(OP_CLOSURE, OP_CLOSURE_LONG, functionId);
 
-    for (int idx = 0; idx < function->upvalueCount; ++idx) {
-        emitByte(compiler.upvalues[idx].isLocal ? 1 : 0);
+    if (function->upvalueCount > 0) {
+        emitConstantOps(OP_CLOSURE, OP_CLOSURE_LONG, functionId);
 
-        int constant = compiler.upvalues[idx].index;
-        emitByte((uint8_t)(constant & 0xFF));
+        for (int idx = 0; idx < function->upvalueCount; ++idx) {
+            emitByte(compiler.upvalues[idx].isLocal ? 1 : 0);
+
+            int constant = compiler.upvalues[idx].index;
+            emitByte((uint8_t) (constant & 0xFF));
+        }
+    } else {
+        emitConstantOps(OP_CONSTANT, OP_LONG_CONSTANT, functionId);
     }
 }
 

@@ -1,19 +1,8 @@
-var globalOne;
-var globalTwo;
-
-fun main() {
-  for (var a = 1; a <= 2; a = a + 1) {
-    fun closure() {
-      print a;
+fun g() {
+    var x = 5;
+    fun h() {
+      print 5;
     }
-    if (globalOne == nil) {
-      globalOne = closure;
-    } else {
-      globalTwo = closure;
-    }
-  }
+    return h;
 }
-
-main();
-globalOne();
-globalTwo();
+g()();
