@@ -446,6 +446,7 @@ static void whileStatement() {
     emitByte(OP_POP);
 }
 static void forStatement() {
+    Token varDecl = {.type = TOKEN_ERROR};
     beginScope();
 
     consume(TOKEN_LEFT_PAREN, "Expect '(' after 'for'.");
@@ -453,6 +454,7 @@ static void forStatement() {
     if (match(TOKEN_SEMICOLON)) {}
     else if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
         varDeclaration();
+        varDecl = current->locals[current->localCount - 1].name;
     } else {
         expressionStatement();
     }
@@ -482,7 +484,23 @@ static void forStatement() {
     LoopInfo loopInfo = current->loopInfo;
     current->loopInfo.depth = current->scopeDepth;
     current->loopInfo.startPosition = loopStart;
+    int initialVar = 0;
+    int newVar = 0;
+    if (varDecl.type != TOKEN_ERROR) {
+        initialVar = resolveLocal(current, &varDecl);
+        beginScope();
+        addLocal(varDecl, false);
+        markInitialized();
+        newVar = current->localCount - 1;
+        emitConstantOps(OP_GET_LOCAL, OP_GET_LOCAL_LONG, initialVar);
+    }
     statement();
+    if (varDecl.type != TOKEN_ERROR) {
+        emitConstantOps(OP_GET_LOCAL, OP_GET_LOCAL_LONG, newVar);
+        emitConstantOps(OP_SET_LOCAL, OP_SET_LOCAL_LONG, initialVar);
+        emitByte(OP_POP);
+        endScope();
+    }
     current->loopInfo = loopInfo;
 
     emitLoop(loopStart);
