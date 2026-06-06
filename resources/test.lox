@@ -1,19 +1,36 @@
-var globalOne;
-var globalTwo;
+fun makeVector(x, y) {
+    fun getX() {
+        return x;
+    }
 
-fun main() {
-  for (var a = 1; a <= 2; a = a + 1) {
-    fun closure() {
-      print a;
+    fun getY() {
+        return y;
     }
-    if (globalOne == nil) {
-      globalOne = closure;
-    } else {
-      globalTwo = closure;
+
+    fun add(other) {
+        var newV = makeVector(x + other("getX"), y + other("getY"));
+        return newV;
     }
-  }
+
+    fun vector(funcName) {
+        if (funcName == "getX") {
+            return getX();
+        }
+        if (funcName == "getY") {
+            return getY();
+        }
+        if (funcName == "add") {
+            return add;
+        }
+        return nil;
+    }
+
+    return vector;
 }
 
-main();
-globalOne();
-globalTwo();
+var v1 = makeVector(2, 3);
+print(v1("getX"));
+print(v1("getY"));
+
+var v2 = makeVector(4, 5);
+print(v1("add")(v2)("getY"));
