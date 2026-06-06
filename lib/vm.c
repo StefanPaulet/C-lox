@@ -10,6 +10,7 @@
 
 #include <stdio.h>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -76,7 +77,11 @@ static InterpretResult add() {
     Value rhs = pop();
     Value lhs = pop();
     if (IS_STRING(lhs) && IS_STRING(rhs)) {
+        push(lhs);
+        push(rhs);
         ObjString* result = concatenateStrings(AS_STRING(lhs), AS_STRING(rhs));
+        pop();
+        pop();
         push(OBJ_VAL(result));
         return INTERPRET_OK;
     }
@@ -416,6 +421,13 @@ void initVM() {
     initValueArray(&vm.globalVals);
     initTable(&vm.strings);
 
+    vm.grayCount = 0;
+    vm.grayCapacity = 0;
+    vm.grayStack = nullptr;
+
+    vm.bytesAllocated = 0;
+    vm.nextGC = 1024 * 1024;
+
     defineNative("clock", 0, clockNative);
 }
 
@@ -424,6 +436,7 @@ void freeVM() {
     freeValueArray(&vm.globalVals);
     freeTable(&vm.strings);
     freeObjects();
+    free(vm.grayStack);
 }
 
 void push(Value value) {

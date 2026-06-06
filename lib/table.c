@@ -121,3 +121,12 @@ ObjString* tableFindString(Table* table, char const* chars, int length, uint32_t
         index = (index + 1) % table->capacity;
     }
 }
+
+void tableRemoveWhite(Table* table) {
+    for (int idx = 0; idx < table->capacity; ++idx) {
+        Entry* entry = &table->entries[idx];
+        if (entry->key != nullptr && !entry->key->obj.isMarked) {
+            tableDelete(table, entry->key);
+        }
+    }
+}

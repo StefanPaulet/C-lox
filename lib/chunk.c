@@ -4,6 +4,7 @@
 
 #include "chunk.h"
 #include "memory.h"
+#include "vm.h"
 #include <assert.h>
 
 void initChunkLine(ChunkLine* chunkLine) {
@@ -60,21 +61,26 @@ void freeChunk(Chunk* chunk) {
 }
 
 int addConstant(Chunk* chunk, Value value) {
+    push(value);
     writeValueArray(&chunk->constants, value);
+    pop();
     return chunk->constants.size - 1;
 }
 
 int getLine(Chunk const* chunk, int instructionIdx) {
     ChunkLine const* lineInfo = &chunk->lineInfo;
-    int st = -1;
-    int dr = lineInfo->size;
-    while (dr - st > 1) {
+    int st = 0;
+    int dr = lineInfo->size - 1;
+    while (dr >= st) {
         int mij = (st + dr) / 2;
-        if (lineInfo->lines[mij].offset <= instructionIdx) {
-            st = mij;
+        if (lineInfo->lines[mij].offset == instructionIdx) {
+            return lineInfo->lines[mij].line;
+        }
+        if (lineInfo->lines[mij].offset < instructionIdx) {
+            st = mij + 1;
         } else {
-            dr = mij;
+            dr = mij - 1;
         }
     }
-    return lineInfo->lines[st].line;
+    return -1;
 }

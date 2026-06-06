@@ -13,7 +13,12 @@ static Obj* allocateObject(int size, ObjType type) {
     Obj* object = (Obj*) reallocate(nullptr, 0, size);
     object->type = type;
     object->next = vm.objects;
+    object->isMarked = false;
     vm.objects = object;
+
+#ifdef DEBUG_LOG_GC
+    printf("%p allocate %d for %d\n", (void*)object, size, type);
+#endif
     return object;
 }
 
@@ -83,7 +88,10 @@ ObjString* copyString(char const* chars, int length) {
     }
 
     string->hash = hash;
+
+    push(OBJ_VAL(string));
     tableSet(&vm.strings, string, NIL_VAL);
+    pop();
 
     return string;
 }
@@ -105,7 +113,10 @@ ObjString* concatenateStrings(ObjString const* lhs, ObjString const* rhs) {
         reallocate(result, sizeof(ObjString) + result->length + 1, 0);
         return interned;
     }
+
+    push(OBJ_VAL(result));
     tableSet(&vm.strings, result, NIL_VAL);
+    pop();
     return result;
 }
 
@@ -121,6 +132,7 @@ uint32_t hashString(char const* key, int length) {
 void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
         case OBJ_CLOSURE: {
+            printf("closure ");
             printFunction(AS_CLOSURE(value)->function);
             break;
         }

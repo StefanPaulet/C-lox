@@ -28,5 +28,6 @@ bool tableGet(Table* table, ObjString const* key, Value* value);
 bool tableDelete(Table* table, ObjString const* key);
 void tableAddAll(Table* from, Table* to);
 ObjString* tableFindString(Table* table, char const* chars, int length, uint32_t hash);
+void tableRemoveWhite(Table* table);
 
 #endif //CLOX_TABLE_H

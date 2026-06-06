@@ -9,5 +9,6 @@
 #include "object.h"
 
 ObjFunction* compile(char const* source);
+void markCompilerRoots();
 
 #endif //CLOX_COMPILER_H

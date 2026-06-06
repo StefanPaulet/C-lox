@@ -32,6 +32,7 @@ typedef enum {
 
 struct Obj {
     ObjType type;
+    bool isMarked;
     struct Obj* next;
 };
 
@@ -56,7 +57,7 @@ typedef struct ObjUpvalue {
 
 typedef struct {
     Obj obj;
-    ObjFunction const* function;
+    ObjFunction* function;
     ObjUpvalue** upvalues;
     int upvalueCount;
 } ObjClosure;

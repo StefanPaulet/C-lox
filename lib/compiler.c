@@ -6,6 +6,7 @@
 #ifdef DEBUG_PRINT_CODE
 #include "debug.h"
 #endif
+#include "memory.h"
 #include "scanner.h"
 #include "vm.h"
 #include <stdio.h>
@@ -866,4 +867,12 @@ ObjFunction* compile(char const* source) {
 
     ObjFunction* function = endCompiler();
     return parser.hadError ? nullptr : function;
+}
+
+void markCompilerRoots() {
+    Compiler* compiler = current;
+    while (compiler != nullptr) {
+        markObject((Obj*)compiler->function);
+        compiler = compiler->enclosing;
+    }
 }

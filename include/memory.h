@@ -7,6 +7,9 @@
 
 #include "common.h"
 #include "object.h"
+#include "table.h"
+
+#define GC_HEAP_GROW_FACTOR 2
 
 #define ALLOCATE(type, count) \
     (type*)(reallocate(nullptr, 0, sizeof(type) * (count)))
@@ -27,5 +30,9 @@
     reallocate(pointer, sizeof(type) * (oldSize), 0)
 
 void* reallocate(void* pointer, size_t oldSize, size_t newSize);
+void collectGarbage();
+void markValue(Value value);
+void markObject(Obj* object);
+void markTable(Table* table);
 void freeObjects();
 #endif //CLOX_MEMORY_H
