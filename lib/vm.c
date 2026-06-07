@@ -62,6 +62,16 @@ static void defineNative(char const* name, int expArgCount, NativeFn function) {
 static Value clockNative(int argCount, Value* args) {
     return NUMBER_VAL((double) clock() / CLOCKS_PER_SEC);
 }
+static Value classHasFieldNative(int argCount, Value* args) {
+    if (argCount != 2) return BOOL_VAL(false);
+    if (!IS_INSTANCE(args[0])) return BOOL_VAL(false);
+    if (!IS_STRING(args[1])) return BOOL_VAL(false);
+    ObjInstance* instance = AS_INSTANCE(args[0]);
+    ObjString* field = AS_STRING(args[1]);
+
+    Value dummy;
+    return BOOL_VAL(tableGet(&instance->fields, field, &dummy));
+}
 
 static InterpretResult unaryMinus() {
     Value val = pop();
@@ -492,6 +502,7 @@ void initVM() {
     vm.nextGC = 1024 * 1024;
 
     defineNative("clock", 0, clockNative);
+    defineNative("classHasField", 2, classHasFieldNative);
 }
 
 void freeVM() {
