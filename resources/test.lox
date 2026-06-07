@@ -1,4 +1,7 @@
-class Pair {}
-
-var pair = Pair();
-pair.first + 1 = 1;
+fun foo() {
+    class A {}
+    A = 3;
+}
+A = 3;
+print A;
+print A();

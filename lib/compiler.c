@@ -677,7 +677,10 @@ static void classDeclaration() {
     declareVariable(true);
 
     emitConstantOps(OP_CLASS, OP_CLASS_LONG, nameConstant);
-    defineVariable(identifierConstant(&parser.previous, true));
+    if (current->scopeDepth == 0)
+        defineVariable(identifierConstant(&parser.previous, true));
+    else
+        defineVariable(0);
 
     consume(TOKEN_LEFT_BRACE, "Expect '{' before class body.");
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after class body.");
