@@ -73,14 +73,11 @@ int getLine(Chunk const* chunk, int instructionIdx) {
     int dr = lineInfo->size - 1;
     while (dr >= st) {
         int mij = (st + dr) / 2;
-        if (lineInfo->lines[mij].offset == instructionIdx) {
-            return lineInfo->lines[mij].line;
-        }
-        if (lineInfo->lines[mij].offset < instructionIdx) {
+        if (lineInfo->lines[mij].offset <= instructionIdx) {
             st = mij + 1;
         } else {
             dr = mij - 1;
         }
     }
-    return -1;
+    return lineInfo->lines[st - 1].line;
 }

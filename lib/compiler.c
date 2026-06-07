@@ -670,11 +670,25 @@ static void funDeclaration() {
     function(TYPE_FUNCTION);
     defineVariable(global);
 }
+static void classDeclaration() {
+    consume(TOKEN_IDENTIFIER, "Expect class name.");
+
+    int nameConstant = addConstant(currentChunk(), OBJ_VAL(copyString(parser.previous.start, parser.previous.length)));
+    declareVariable(true);
+
+    emitConstantOps(OP_CLASS, OP_CLASS_LONG, nameConstant);
+    defineVariable(identifierConstant(&parser.previous, true));
+
+    consume(TOKEN_LEFT_BRACE, "Expect '{' before class body.");
+    consume(TOKEN_RIGHT_BRACE, "Expect '}' after class body.");
+}
 static void declaration() {
     if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
         varDeclaration();
     } else if (match(TOKEN_FUN)) {
         funDeclaration();
+    } else if (match(TOKEN_CLASS)) {
+        classDeclaration();
     } else {
         statement();
     }
@@ -744,6 +758,17 @@ static void call(bool canAssign) {
     uint8_t argCount = argumentList();
     emitBytes(OP_CALL, argCount);
 }
+static void dot(bool canAssign) {
+    consume(TOKEN_IDENTIFIER, "Expect property name after '.'.");
+    int name = addConstant(currentChunk(), OBJ_VAL(copyString(parser.previous.start, parser.previous.length)));
+
+    if (canAssign && match(TOKEN_EQUAL)) {
+        expression();
+        emitConstantOps(OP_SET_PROPERTY, OP_SET_PROPERTY_LONG, name);
+    } else {
+        emitConstantOps(OP_GET_PROPERTY, OP_GET_PROPERTY_LONG, name);
+    }
+}
 static void number(bool canAssign) {
     double value = strtod(parser.previous.start, nullptr);
     emitConstant(NUMBER_VAL(value));
@@ -808,7 +833,7 @@ ParseRule rules[] = {
         [TOKEN_LEFT_BRACE]    = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_RIGHT_BRACE]   = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_COMMA]         = {nullptr,     nullptr,   PREC_NONE},
-        [TOKEN_DOT]           = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_DOT]           = {nullptr,     dot,       PREC_CALL},
         [TOKEN_MINUS]         = {unary,       binary,    PREC_TERM},
         [TOKEN_PLUS]          = {nullptr,     binary,    PREC_TERM},
         [TOKEN_SEMICOLON]     = {nullptr,     nullptr,   PREC_NONE},

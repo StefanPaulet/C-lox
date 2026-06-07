@@ -1,4 +1,4 @@
-var a = "d";
-var b = "e";
-var c = a + b;
-print c;
+class Pair {}
+
+var pair = Pair();
+pair.first + 1 = 1;

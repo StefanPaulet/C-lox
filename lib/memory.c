@@ -16,6 +16,10 @@ static void freeObject(Obj* object) {
     printf("%p free type %d\n", (void*)object, object->type);
 #endif
     switch (object->type) {
+        case OBJ_CLASS: {
+            FREE(ObjClass, object);
+            break;
+        }
         case OBJ_CLOSURE: {
             ObjClosure* closure = (ObjClosure*)object;
             FREE_ARRAY(ObjUpvalue*, closure->upvalues, closure->upvalueCount);
@@ -26,6 +30,12 @@ static void freeObject(Obj* object) {
             ObjFunction* function = (ObjFunction*)object;
             freeChunk(&function->chunk);
             FREE(ObjFunction, function);
+            break;
+        }
+        case OBJ_INSTANCE: {
+            ObjInstance* instance = (ObjInstance*)object;
+            freeTable(&instance->fields);
+            FREE(ObjInstance, instance);
             break;
         }
         case OBJ_NATIVE: {
@@ -107,6 +117,11 @@ static void blackenObject(Obj* object) {
         case OBJ_NATIVE:
         case OBJ_STRING:
             break;
+        case OBJ_CLASS: {
+            ObjClass* class = (ObjClass*)object;
+            markObject((Obj*)class->name);
+            break;
+        }
         case OBJ_CLOSURE: {
             ObjClosure* closure = (ObjClosure*)object;
             markObject((Obj*)closure->function);
@@ -120,6 +135,11 @@ static void blackenObject(Obj* object) {
             markObject((Obj*)function->name);
             markValueArray(&function->chunk.constants);
             break;
+        }
+        case OBJ_INSTANCE: {
+            ObjInstance* instance = (ObjInstance*)object;
+            markObject((Obj*)instance->class);
+            markTable(&instance->fields);
         }
         case OBJ_UPVALUE: {
             markValue(((ObjUpvalue*)object)->closed);

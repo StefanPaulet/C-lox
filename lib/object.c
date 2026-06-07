@@ -46,7 +46,7 @@ ObjFunction* newFunction() {
     return function;
 }
 
-ObjClosure* newClosure(ObjFunction const* function) {
+ObjClosure* newClosure(ObjFunction* function) {
     ObjUpvalue** upvalues = ALLOCATE(ObjUpvalue*, function->upvalueCount);
     for (int idx = 0; idx < function->upvalueCount; ++idx) {
         upvalues[idx] = nullptr;
@@ -129,15 +129,35 @@ uint32_t hashString(char const* key, int length) {
     return hash;
 }
 
+ObjClass* newClass(ObjString* name) {
+    ObjClass* class = ALLOCATE_OBJ(ObjClass, OBJ_CLASS);
+    class->name = name;
+    return class;
+}
+
+ObjInstance* newInstance(ObjClass* class) {
+    ObjInstance* instance = ALLOCATE_OBJ(ObjInstance, OBJ_INSTANCE);
+    instance->class = class;
+    initTable(&instance->fields);
+    return instance;
+}
+
 void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
+        case OBJ_CLASS: {
+            printf("class %s", AS_CLASS(value)->name->chars);
+            break;
+        }
         case OBJ_CLOSURE: {
-            printf("closure ");
             printFunction(AS_CLOSURE(value)->function);
             break;
         }
         case OBJ_FUNCTION: {
             printFunction(AS_FUNCTION(value));
+            break;
+        }
+        case OBJ_INSTANCE: {
+            printf("%s instance", AS_INSTANCE(value)->class->name->chars);
             break;
         }
         case OBJ_NATIVE: {

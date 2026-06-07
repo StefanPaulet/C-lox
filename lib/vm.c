@@ -125,6 +125,11 @@ static bool callValue(Value callee, int argCount) {
         switch (OBJ_TYPE(callee)) {
             case OBJ_CLOSURE:
                 return call(AS_CLOSURE(callee), argCount);
+            case OBJ_CLASS: {
+                ObjClass *class = AS_CLASS(callee);
+                vm.stackTop[-argCount - 1] = OBJ_VAL(newInstance(class));
+                return true;
+            }
             case OBJ_NATIVE:
                 return native(AS_NATIVE(callee), argCount);
             default:
@@ -134,6 +139,7 @@ static bool callValue(Value callee, int argCount) {
     runtimeError("Can only call functions and classes.");
     return false;
 }
+
 static ObjUpvalue* captureUpvalue(Value* local) {
     ObjUpvalue* prevUpvalue = nullptr;
     ObjUpvalue* upvalue = vm.openUpvalues;
@@ -199,6 +205,38 @@ static InterpretResult setGlobal(uint32_t globalIdx) {
     return INTERPRET_OK;
 }
 
+static InterpretResult getProperty(ObjString* name) {
+    Value top = peek(0);
+    if (!IS_INSTANCE(top)) {
+        runtimeError("Only instances have properties.");
+        return INTERPRET_RUNTIME_ERROR;
+    }
+
+    ObjInstance* instance = AS_INSTANCE(top);
+    Value value;
+    if (tableGet(&instance->fields, name, &value)) {
+        pop();
+        push(value);
+        return INTERPRET_OK;
+    }
+    runtimeError("Undefined property '%s'.", name->chars);
+    return INTERPRET_RUNTIME_ERROR;
+}
+static InterpretResult setProperty(ObjString* name) {
+    Value top = peek(1);
+    if (!IS_INSTANCE(top)) {
+        runtimeError("Only instances have properties.");
+        return INTERPRET_RUNTIME_ERROR;
+    }
+
+    ObjInstance* instance = AS_INSTANCE(top);
+    tableSet(&instance->fields, name, peek(0));
+    Value value = pop();
+    pop();
+    push(value);
+    return INTERPRET_OK;
+}
+
 static InterpretResult run() {
     CallFrame* frame = &vm.frames[vm.frameCount - 1];
 #define READ_BYTE() (*frame->ip++)
@@ -207,6 +245,7 @@ static InterpretResult run() {
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
 #define READ_LONG_CONSTANT() (frame->closure->function->chunk.constants.values[READ_LONG()])
 #define READ_STRING() (AS_STRING(READ_CONSTANT()))
+#define READ_LONG_STRING() (AS_STRING(READ_LONG_CONSTANT()))
 #define BINARY_OP(valueType, op) \
     do { \
         Value rhs = pop(); \
@@ -399,6 +438,30 @@ static InterpretResult run() {
                 vm.stackTop = frame->slots;
                 push(result);
                 frame = &vm.frames[vm.frameCount - 1];
+                break;
+            }
+            case OP_CLASS: {
+                push(OBJ_VAL(newClass(READ_STRING())));
+                break;
+            }
+            case OP_CLASS_LONG: {
+                push(OBJ_VAL(newClass(READ_LONG_STRING())));
+                break;
+            }
+            case OP_GET_PROPERTY: {
+                RETURN_IF_ERR(getProperty(READ_STRING()));
+                break;
+            }
+            case OP_GET_PROPERTY_LONG: {
+                RETURN_IF_ERR(getProperty(READ_LONG_STRING()));
+                break;
+            }
+            case OP_SET_PROPERTY: {
+                RETURN_IF_ERR(setProperty(READ_STRING()));
+                break;
+            }
+            case OP_SET_PROPERTY_LONG: {
+                RETURN_IF_ERR(setProperty(READ_LONG_STRING()));
                 break;
             }
             default: return INTERPRET_COMPILE_ERROR;
