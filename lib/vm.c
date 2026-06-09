@@ -133,11 +133,23 @@ static bool native(ObjNative* native, int argCount) {
 static bool callValue(Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
+            case OBJ_BOUND_METHOD: {
+                ObjBoundMethod* bound = AS_BOUND_METHOD(callee);
+                vm.stackTop[-argCount - 1] = bound->receiver;
+                return call(bound->method, argCount);
+            }
             case OBJ_CLOSURE:
                 return call(AS_CLOSURE(callee), argCount);
             case OBJ_CLASS: {
                 ObjClass *class = AS_CLASS(callee);
                 vm.stackTop[-argCount - 1] = OBJ_VAL(newInstance(class));
+                Value initializer;
+                if (tableGet(&class->methods, vm.initString, &initializer)) {
+                    return call(AS_CLOSURE(initializer), argCount);
+                } else if (argCount != 0) {
+                    runtimeError("Expected 0 arguments but got %d.", argCount);
+                    return false;
+                }
                 return true;
             }
             case OBJ_NATIVE:
@@ -215,6 +227,18 @@ static InterpretResult setGlobal(uint32_t globalIdx) {
     return INTERPRET_OK;
 }
 
+static InterpretResult bindMethod(ObjClass* class, ObjString* name) {
+    Value method;
+    if (!tableGet(&class->methods, name, &method)) {
+        runtimeError("Undefined property '%s'.", name->chars);
+        return INTERPRET_RUNTIME_ERROR;
+    }
+
+    ObjBoundMethod* bound = newBoundMethod(peek(0), AS_CLOSURE(method));
+    pop();
+    push(OBJ_VAL(bound));
+    return INTERPRET_OK;
+}
 static InterpretResult getProperty(ObjString* name) {
     Value top = peek(0);
     if (!IS_INSTANCE(top)) {
@@ -229,8 +253,8 @@ static InterpretResult getProperty(ObjString* name) {
         push(value);
         return INTERPRET_OK;
     }
-    runtimeError("Undefined property '%s'.", name->chars);
-    return INTERPRET_RUNTIME_ERROR;
+
+    return bindMethod(instance->class, name);
 }
 static InterpretResult setProperty(ObjString* name) {
     Value top = peek(1);
@@ -245,6 +269,38 @@ static InterpretResult setProperty(ObjString* name) {
     pop();
     push(value);
     return INTERPRET_OK;
+}
+
+static void defineMethod(ObjString* name) {
+    Value method = peek(0);
+    ObjClass* class = AS_CLASS(peek(1));
+    tableSet(&class->methods, name, method);
+    pop();
+}
+static InterpretResult invokeFromClass(ObjClass* class, ObjString* methodName, int argCount) {
+    Value method;
+    if (!tableGet(&class->methods, methodName, &method)) {
+        runtimeError("Undefined property %s.", methodName->chars);
+        return INTERPRET_RUNTIME_ERROR;
+    }
+    return call(AS_CLOSURE(method), argCount) ? INTERPRET_OK : INTERPRET_RUNTIME_ERROR;
+}
+static InterpretResult invoke(ObjString* name, int argCount) {
+    Value receiver = peek(argCount);
+
+    if (!IS_INSTANCE(receiver)) {
+        runtimeError("Only instances have methods.");
+        return INTERPRET_RUNTIME_ERROR;
+    }
+    ObjInstance* instance = AS_INSTANCE(receiver);
+
+    Value value;
+    if (tableGet(&instance->fields, name, &value)) {
+        vm.stackTop[-argCount - 1] = value;
+        return callValue(value, argCount) ? INTERPRET_OK : INTERPRET_RUNTIME_ERROR;
+    }
+
+    return invokeFromClass(instance->class, name, argCount);
 }
 
 static InterpretResult run() {
@@ -410,6 +466,19 @@ static InterpretResult run() {
                 frame = &vm.frames[vm.frameCount - 1];
                 break;
             }
+            case OP_INVOKE:
+            case OP_INVOKE_LONG: {
+                ObjString* method;
+                if (instruction == OP_INVOKE) {
+                    method = READ_STRING();
+                } else {
+                    method = READ_LONG_STRING();
+                }
+                int argCount = READ_BYTE();
+                RETURN_IF_ERR(invoke(method, argCount));
+                frame = &vm.frames[vm.frameCount - 1];
+                break;
+            }
             case OP_CLOSURE: {
                 ObjFunction* function = AS_FUNCTION(READ_CONSTANT());
                 ObjClosure* closure = newClosure(function);
@@ -474,6 +543,14 @@ static InterpretResult run() {
                 RETURN_IF_ERR(setProperty(READ_LONG_STRING()));
                 break;
             }
+            case OP_METHOD: {
+                defineMethod(READ_STRING());
+                break;
+            }
+            case OP_METHOD_LONG: {
+                defineMethod(READ_LONG_STRING());
+                break;
+            }
             default: return INTERPRET_COMPILE_ERROR;
         }
     }
@@ -501,6 +578,9 @@ void initVM() {
     vm.bytesAllocated = 0;
     vm.nextGC = 1024 * 1024;
 
+    vm.initString = nullptr;
+    vm.initString = copyString("init", 4);
+
     defineNative("clock", 0, clockNative);
     defineNative("classHasField", 2, classHasFieldNative);
 }
@@ -509,6 +589,7 @@ void freeVM() {
     freeTable(&vm.globalNames);
     freeValueArray(&vm.globalVals);
     freeTable(&vm.strings);
+    vm.initString = nullptr;
     freeObjects();
     free(vm.grayStack);
 }

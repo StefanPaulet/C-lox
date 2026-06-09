@@ -38,6 +38,8 @@ typedef struct {
 
     size_t bytesAllocated;
     size_t nextGC;
+
+    ObjString* initString;
 } VM;
 extern VM vm;
 

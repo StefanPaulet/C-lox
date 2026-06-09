@@ -1,8 +1,12 @@
-class A{}
-class B{}
+class Oops {
+  init() {
+    fun f() {
+      print "not a method";
+    }
 
-val a = A();
-a.x = 5;
-if (classHasField(5, "x")) {
-    print a.x;
+    this.field = f;
+  }
 }
+
+var oops = Oops();
+oops.field();

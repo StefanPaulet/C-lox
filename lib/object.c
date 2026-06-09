@@ -132,6 +132,7 @@ uint32_t hashString(char const* key, int length) {
 ObjClass* newClass(ObjString* name) {
     ObjClass* class = ALLOCATE_OBJ(ObjClass, OBJ_CLASS);
     class->name = name;
+    initTable(&class->methods);
     return class;
 }
 
@@ -142,8 +143,19 @@ ObjInstance* newInstance(ObjClass* class) {
     return instance;
 }
 
+ObjBoundMethod* newBoundMethod(Value receiver, ObjClosure* method) {
+    ObjBoundMethod* boundMethod = ALLOCATE_OBJ(ObjBoundMethod, OBJ_BOUND_METHOD);
+    boundMethod->receiver = receiver;
+    boundMethod->method = method;
+    return boundMethod;
+}
+
 void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
+        case OBJ_BOUND_METHOD: {
+            printFunction(AS_BOUND_METHOD(value)->method->function);
+            break;
+        }
         case OBJ_CLASS: {
             printf("class %s", AS_CLASS(value)->name->chars);
             break;

@@ -16,8 +16,14 @@ static void freeObject(Obj* object) {
     printf("%p free type %d\n", (void*)object, object->type);
 #endif
     switch (object->type) {
+        case OBJ_BOUND_METHOD: {
+            FREE(ObjBoundMethod, object);
+            break;
+        }
         case OBJ_CLASS: {
-            FREE(ObjClass, object);
+            ObjClass* class = (ObjClass*)object;
+            freeTable(&class->methods);
+            FREE(ObjClass, class);
             break;
         }
         case OBJ_CLOSURE: {
@@ -73,6 +79,7 @@ static void markRoots() {
         markObject((Obj*)upvalue);
     }
     markCompilerRoots();
+    markObject((Obj*)vm.initString);
 }
 void markValue(Value value) {
     if (IS_OBJ(value)) {
@@ -117,9 +124,16 @@ static void blackenObject(Obj* object) {
         case OBJ_NATIVE:
         case OBJ_STRING:
             break;
+        case OBJ_BOUND_METHOD: {
+            ObjBoundMethod* boundMethod = (ObjBoundMethod*) object;
+            markValue(boundMethod->receiver);
+            markObject((Obj*)boundMethod->method);
+            break;
+        }
         case OBJ_CLASS: {
             ObjClass* class = (ObjClass*)object;
             markObject((Obj*)class->name);
+            markTable(&class->methods);
             break;
         }
         case OBJ_CLOSURE: {

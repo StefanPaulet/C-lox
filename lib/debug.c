@@ -87,6 +87,18 @@ static int closureInstruction(char const* name, Chunk const* chunk, int offset, 
     return offset;
 }
 
+static int invokeInstruction(char const* name, Chunk const* chunk, int offset, bool isLong) {
+    int constant = isLong ?
+                   (chunk->code[offset + 1] | (chunk->code[offset + 2] << 8) | (chunk->code[offset + 3] << 16)) :
+                   (chunk->code[offset + 1]);
+    offset = offset + (isLong ? 4 : 2);
+    uint8_t argCount = chunk->code[offset];
+    printf("%-16s (%d args) %4d '", name, argCount, constant);
+    printValue(chunk->constants.values[constant]);
+    printf("'\n");
+    return offset;
+}
+
 void disassembleChunk(Chunk const* chunk, char const* name) {
     printf("== %s ==\n", name);
 
@@ -171,6 +183,10 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return jumpInstruction("OP_LOOP", -1, chunk, offset);
         case OP_CALL:
             return byteInstruction("OP_CALL", chunk, offset);
+        case OP_INVOKE:
+            return invokeInstruction("OP_INVOKE", chunk, offset, false);
+        case OP_INVOKE_LONG:
+            return invokeInstruction("OP_INVOKE", chunk, offset, true);
         case OP_CLOSURE:
             return closureInstruction("OP_CLOSURE", chunk, offset, false);
         case OP_CLOSURE_LONG:
@@ -193,6 +209,10 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return constantInstruction("OP_SET_PROPERTY", chunk, offset);
         case OP_SET_PROPERTY_LONG:
             return longConstantInstruction("OP_SET_PROPERTY_LONG", chunk, offset);
+        case OP_METHOD:
+            return constantInstruction("OP_METHOD", chunk, offset);
+        case OP_METHOD_LONG:
+            return longConstantInstruction("OP_METHOD_LONG", chunk, offset);
         default: {
             printf("Unknown opcode %d\n", instruction);
             return offset + 1;

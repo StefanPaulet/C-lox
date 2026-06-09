@@ -34,6 +34,8 @@ typedef struct {
 
 typedef enum {
     TYPE_FUNCTION,
+    TYPE_INITIALIZER,
+    TYPE_METHOD,
     TYPE_SCRIPT
 } FunctionType;
 
@@ -55,6 +57,10 @@ typedef struct Compiler {
 
     Upvalue upvalues[UINT8_COUNT];
 } Compiler;
+
+typedef struct ClassCompiler {
+    struct ClassCompiler* enclosing;
+} ClassCompiler;
 
 typedef enum {
     PREC_NONE,
@@ -80,6 +86,7 @@ typedef struct {
 
 Parser parser;
 Compiler* current = nullptr;
+ClassCompiler* currentClass = nullptr;
 
 static void errorAt(Token const* at, char const* message) {
     if (parser.panicMode) return;
@@ -266,7 +273,14 @@ static void emitBytes(uint8_t byte1, uint8_t byte2) {
     emitByte(byte1);
     emitByte(byte2);
 }
-static void emitReturn() { emitBytes(OP_NIL, OP_RETURN); }
+static void emitReturn() {
+    if (current->type == TYPE_INITIALIZER) {
+        emitBytes(OP_GET_LOCAL, 0);
+    } else {
+        emitByte(OP_NIL);
+    }
+    emitByte(OP_RETURN);
+}
 static void emitConstantOps(OpCode shortCode, OpCode longCode, int constant) {
     if (constant < 256) {
         emitBytes((uint8_t)shortCode, (uint8_t)constant);
@@ -311,10 +325,15 @@ static void initCompiler(Compiler* compiler, FunctionType type) {
 
     Local* local = &current->locals[current->localCount++];
     local->depth = 0;
-    local->name.start = "";
-    local->name.length = 0;
     local->constant = true;
     local->isCaptured = false;
+    if (type != TYPE_FUNCTION) {
+        local->name.start = "this";
+        local->name.length = 4;
+    } else {
+        local->name.start = "";
+        local->name.length = 0;
+    }
 }
 static ObjFunction* endCompiler() {
     emitReturn();
@@ -382,6 +401,41 @@ static void defineVariable(int global) {
         return;
     }
     emitConstantOps(OP_DEFINE_GLOBAL, OP_DEFINE_GLOBAL_LONG, global);
+}
+static void namedVariable(Token name, bool canAssign) {
+    uint8_t getOp;
+    uint8_t setOp;
+    int arg = resolveLocal(current, &name);
+    bool isConstantValue = false;
+
+    if (arg != -1) {
+        getOp = OP_GET_LOCAL;
+        setOp = OP_SET_LOCAL;
+        if (current->locals[arg].constant) {
+            isConstantValue = true;
+        }
+    } else if ((arg = resolveUpvalue(current, &name)) != -1) {
+        getOp = OP_GET_UPVALUE;
+        setOp = OP_SET_UPVALUE;
+    } else {
+        arg = identifierConstant(&name, false);
+        getOp = OP_GET_GLOBAL;
+        setOp = OP_SET_GLOBAL;
+        if (AS_BOOL(vm.globalVals.values[arg])) {
+            isConstantValue = true;
+        }
+    }
+
+    if (canAssign && match(TOKEN_EQUAL)) {
+        if (isConstantValue) {
+            error("Cannot assign to value.");
+        }
+
+        expression();
+        emitConstantOps(setOp, setOp + 1, arg);
+    } else {
+        emitConstantOps(getOp, getOp + 1, arg);
+    }
 }
 static uint8_t argumentList() {
     uint8_t argCount = 0;
@@ -578,6 +632,8 @@ static void continueStatement() {
 static void returnStatement() {
     if (current->type == TYPE_SCRIPT) {
         error("Can't return from top-level code.");
+    } else if (current->type == TYPE_INITIALIZER) {
+        error("Can't return a value from an initializer.");
     }
     if (match(TOKEN_SEMICOLON)) {
         emitReturn();
@@ -626,6 +682,17 @@ static void function(FunctionType type) {
         emitByte((uint8_t)(constant & 0xFF));
     }
 }
+static void method() {
+    consume(TOKEN_IDENTIFIER, "Expect method name.");
+    int nameConstant = addConstant(currentChunk(), OBJ_VAL(copyString(parser.previous.start, parser.previous.length)));
+
+    FunctionType type = TYPE_METHOD;
+    if (parser.previous.length == 4 && memcmp(parser.previous.start, "init", 4) == 0) {
+        type = TYPE_INITIALIZER;
+    }
+    function(type);
+    emitConstantOps(OP_METHOD, OP_METHOD_LONG, nameConstant);
+}
 
 static void statement() {
     if (match(TOKEN_PRINT)) {
@@ -672,8 +739,9 @@ static void funDeclaration() {
 }
 static void classDeclaration() {
     consume(TOKEN_IDENTIFIER, "Expect class name.");
+    Token className = parser.previous;
 
-    int nameConstant = addConstant(currentChunk(), OBJ_VAL(copyString(parser.previous.start, parser.previous.length)));
+    int nameConstant = addConstant(currentChunk(), OBJ_VAL(copyString(className.start, className.length)));
     declareVariable(true);
 
     emitConstantOps(OP_CLASS, OP_CLASS_LONG, nameConstant);
@@ -682,8 +750,19 @@ static void classDeclaration() {
     else
         defineVariable(0);
 
+    ClassCompiler classCompiler;
+    classCompiler.enclosing = &classCompiler;
+    currentClass = &classCompiler;
+
+    namedVariable(className, false);
     consume(TOKEN_LEFT_BRACE, "Expect '{' before class body.");
+    while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
+        method();
+    }
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after class body.");
+    emitByte(OP_POP);
+
+    currentClass = currentClass->enclosing;
 }
 static void declaration() {
     if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
@@ -768,6 +847,10 @@ static void dot(bool canAssign) {
     if (canAssign && match(TOKEN_EQUAL)) {
         expression();
         emitConstantOps(OP_SET_PROPERTY, OP_SET_PROPERTY_LONG, name);
+    } else if (match(TOKEN_LEFT_PAREN)) {
+        uint8_t argCount = argumentList();
+        emitConstantOps(OP_INVOKE, OP_INVOKE_LONG, name);
+        emitByte(argCount);
     } else {
         emitConstantOps(OP_GET_PROPERTY, OP_GET_PROPERTY_LONG, name);
     }
@@ -778,41 +861,6 @@ static void number(bool canAssign) {
 }
 static void string(bool canAssign) {
     emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
-}
-static void namedVariable(Token name, bool canAssign) {
-    uint8_t getOp;
-    uint8_t setOp;
-    int arg = resolveLocal(current, &name);
-    bool isConstantValue = false;
-
-    if (arg != -1) {
-        getOp = OP_GET_LOCAL;
-        setOp = OP_SET_LOCAL;
-        if (current->locals[arg].constant) {
-            isConstantValue = true;
-        }
-    } else if ((arg = resolveUpvalue(current, &name)) != -1) {
-        getOp = OP_GET_UPVALUE;
-        setOp = OP_SET_UPVALUE;
-    } else {
-        arg = identifierConstant(&name, false);
-        getOp = OP_GET_GLOBAL;
-        setOp = OP_SET_GLOBAL;
-        if (AS_BOOL(vm.globalVals.values[arg])) {
-            isConstantValue = true;
-        }
-    }
-
-    if (canAssign && match(TOKEN_EQUAL)) {
-        if (isConstantValue) {
-            error("Cannot assign to value.");
-        }
-
-        expression();
-        emitConstantOps(setOp, setOp + 1, arg);
-    } else {
-        emitConstantOps(getOp, getOp + 1, arg);
-    }
 }
 static void variable(bool canAssign) {
     namedVariable(parser.previous, canAssign);
@@ -828,6 +876,13 @@ static void literal(bool canAssign) {
 static void grouping(bool canAssign) {
     expression();
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
+}
+static void thisLit(bool canAssign) {
+    if (currentClass == nullptr) {
+        error("Can't use 'this' outside of a class.");
+        return;
+    }
+    variable(false);
 }
 
 ParseRule rules[] = {
@@ -870,7 +925,7 @@ ParseRule rules[] = {
         [TOKEN_RETURN]        = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_SUPER]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_SWITCH]        = {nullptr,     nullptr,   PREC_NONE},
-        [TOKEN_THIS]          = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_THIS]          = {thisLit,     nullptr,   PREC_NONE},
         [TOKEN_TRUE]          = {literal,     nullptr,   PREC_NONE},
         [TOKEN_VAR]           = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_VAL]           = {nullptr,     nullptr,   PREC_NONE},
