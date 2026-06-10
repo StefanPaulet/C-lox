@@ -684,14 +684,19 @@ static void function(FunctionType type) {
 }
 static void method() {
     consume(TOKEN_IDENTIFIER, "Expect method name.");
-    int nameConstant = addConstant(currentChunk(), OBJ_VAL(copyString(parser.previous.start, parser.previous.length)));
+    Token methodName = parser.previous;
 
     FunctionType type = TYPE_METHOD;
-    if (parser.previous.length == 4 && memcmp(parser.previous.start, "init", 4) == 0) {
+    if (methodName.length == 4 && memcmp(methodName.start, "init", 4) == 0) {
         type = TYPE_INITIALIZER;
     }
     function(type);
-    emitConstantOps(OP_METHOD, OP_METHOD_LONG, nameConstant);
+    if (type == TYPE_METHOD) {
+        int nameConstant = addConstant(currentChunk(), OBJ_VAL(copyString(methodName.start, methodName.length)));
+        emitConstantOps(OP_METHOD, OP_METHOD_LONG, nameConstant);
+    } else {
+        emitByte(OP_INITIALIZER);
+    }
 }
 
 static void statement() {

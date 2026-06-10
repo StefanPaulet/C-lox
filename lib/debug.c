@@ -213,6 +213,8 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return constantInstruction("OP_METHOD", chunk, offset);
         case OP_METHOD_LONG:
             return longConstantInstruction("OP_METHOD_LONG", chunk, offset);
+        case OP_INITIALIZER:
+            return simpleInstruction("OP_INITIALIZER", offset);
         default: {
             printf("Unknown opcode %d\n", instruction);
             return offset + 1;

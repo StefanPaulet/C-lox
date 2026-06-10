@@ -134,6 +134,7 @@ static void blackenObject(Obj* object) {
             ObjClass* class = (ObjClass*)object;
             markObject((Obj*)class->name);
             markTable(&class->methods);
+            markObject((Obj*)class->init);
             break;
         }
         case OBJ_CLOSURE: {

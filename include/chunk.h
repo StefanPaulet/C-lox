@@ -56,7 +56,8 @@ typedef enum {
     OP_SET_PROPERTY,
     OP_SET_PROPERTY_LONG,
     OP_METHOD,
-    OP_METHOD_LONG
+    OP_METHOD_LONG,
+    OP_INITIALIZER
 } OpCode;
 
 typedef struct {

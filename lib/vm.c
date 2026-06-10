@@ -143,9 +143,8 @@ static bool callValue(Value callee, int argCount) {
             case OBJ_CLASS: {
                 ObjClass *class = AS_CLASS(callee);
                 vm.stackTop[-argCount - 1] = OBJ_VAL(newInstance(class));
-                Value initializer;
-                if (tableGet(&class->methods, vm.initString, &initializer)) {
-                    return call(AS_CLOSURE(initializer), argCount);
+                if (class->init != nullptr) {
+                    return call(class->init, argCount);
                 } else if (argCount != 0) {
                     runtimeError("Expected 0 arguments but got %d.", argCount);
                     return false;
@@ -549,6 +548,13 @@ static InterpretResult run() {
             }
             case OP_METHOD_LONG: {
                 defineMethod(READ_LONG_STRING());
+                break;
+            }
+            case OP_INITIALIZER: {
+                ObjClosure* initializer = AS_CLOSURE(peek(0));
+                ObjClass* class = AS_CLASS(peek(1));
+                class->init = initializer;
+                pop();
                 break;
             }
             default: return INTERPRET_COMPILE_ERROR;

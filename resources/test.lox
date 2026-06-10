@@ -6,7 +6,12 @@ class Oops {
 
     this.field = f;
   }
+
+  fooBar() {
+    print "fooBar";
+  }
 }
 
 var oops = Oops();
 oops.field();
+oops.fooBar();
