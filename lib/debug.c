@@ -187,6 +187,10 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return invokeInstruction("OP_INVOKE", chunk, offset, false);
         case OP_INVOKE_LONG:
             return invokeInstruction("OP_INVOKE", chunk, offset, true);
+        case OP_SUPER_INVOKE:
+            return invokeInstruction("OP_SUPER_INVOKE", chunk, offset, false);
+        case OP_SUPER_INVOKE_LONG:
+            return invokeInstruction("OP_SUPER_INVOKE_LONG:", chunk, offset, true);
         case OP_CLOSURE:
             return closureInstruction("OP_CLOSURE", chunk, offset, false);
         case OP_CLOSURE_LONG:
@@ -201,6 +205,12 @@ int disassembleInstruction(Chunk const* chunk, int offset) {
             return constantInstruction("OP_CLASS", chunk, offset);
         case OP_CLASS_LONG:
             return longConstantInstruction("OP_CLASS", chunk, offset);
+        case OP_INHERIT:
+            return simpleInstruction("OP_INHERIT", offset);
+        case OP_GET_SUPER:
+            return constantInstruction("OP_GET_SUPER", chunk, offset);
+        case OP_GET_SUPER_LONG:
+            return constantInstruction("OP_GET_SUPER_LONG", chunk, offset);
         case OP_GET_PROPERTY:
             return constantInstruction("OP_GET_PROPERTY", chunk, offset);
         case OP_GET_PROPERTY_LONG:

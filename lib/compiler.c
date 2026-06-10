@@ -60,6 +60,7 @@ typedef struct Compiler {
 
 typedef struct ClassCompiler {
     struct ClassCompiler* enclosing;
+    bool hasSuperclass;
 } ClassCompiler;
 
 typedef enum {
@@ -156,6 +157,12 @@ static void synchronize() {
         }
         advance();
     }
+}
+static Token syntheticToken(const char* text) {
+    Token token;
+    token.start = text;
+    token.length = (int)strlen(text);
+    return token;
 }
 
 static Chunk* currentChunk() {
@@ -752,7 +759,25 @@ static void classDeclaration() {
 
     ClassCompiler classCompiler;
     classCompiler.enclosing = &classCompiler;
+    classCompiler.hasSuperclass = false;
     currentClass = &classCompiler;
+
+    if (match(TOKEN_LESS)) {
+        consume(TOKEN_IDENTIFIER, "Expect superclass name.");
+        namedVariable(parser.previous, false);
+
+        if (identifiersEqual(&parser.previous, &className)) {
+            error("A class can't inherit from itself.");
+        }
+
+        beginScope();
+        addLocal(syntheticToken("super"), true);
+        defineVariable(0);
+
+        namedVariable(className, false);
+        emitByte(OP_INHERIT);
+        classCompiler.hasSuperclass = true;
+    }
 
     namedVariable(className, false);
     consume(TOKEN_LEFT_BRACE, "Expect '{' before class body.");
@@ -761,6 +786,10 @@ static void classDeclaration() {
     }
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after class body.");
     emitByte(OP_POP);
+
+    if (classCompiler.hasSuperclass) {
+        endScope();
+    }
 
     currentClass = currentClass->enclosing;
 }
@@ -884,6 +913,29 @@ static void thisLit(bool canAssign) {
     }
     variable(false);
 }
+static void super(bool canAssign) {
+    if (currentClass == nullptr) {
+        error("Can't user 'super' outside a class.");
+    } else if (!currentClass->hasSuperclass) {
+        error("Can't user 'super' in a class without a superclass.");
+    }
+
+    consume(TOKEN_DOT, "Expect '.' after 'super'.");
+    consume(TOKEN_IDENTIFIER, "Expect superclass method name.");
+    int name = addConstant(currentChunk(), OBJ_VAL(copyString(parser.previous.start, parser.previous.length)));
+
+    namedVariable(syntheticToken("this"), false);
+
+    if (match(TOKEN_LEFT_PAREN)) {
+        uint8_t argCount = argumentList();
+        namedVariable(syntheticToken("super"), false);
+        emitConstantOps(OP_SUPER_INVOKE, OP_SUPER_INVOKE_LONG, name);
+        emitByte(argCount);
+    } else {
+        namedVariable(syntheticToken("super"), false);
+        emitConstantOps(OP_GET_SUPER, OP_GET_SUPER_LONG, name);
+    }
+}
 
 ParseRule rules[] = {
         [TOKEN_LEFT_PAREN]    = {grouping,    call,      PREC_CALL},
@@ -923,7 +975,7 @@ ParseRule rules[] = {
         [TOKEN_OR]            = {nullptr,     or_,       PREC_OR},
         [TOKEN_PRINT]         = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_RETURN]        = {nullptr,     nullptr,   PREC_NONE},
-        [TOKEN_SUPER]         = {nullptr,     nullptr,   PREC_NONE},
+        [TOKEN_SUPER]         = {super,       nullptr,   PREC_NONE},
         [TOKEN_SWITCH]        = {nullptr,     nullptr,   PREC_NONE},
         [TOKEN_THIS]          = {thisLit,     nullptr,   PREC_NONE},
         [TOKEN_TRUE]          = {literal,     nullptr,   PREC_NONE},

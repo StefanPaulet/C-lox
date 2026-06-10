@@ -1,12 +1,20 @@
-class Oops {
-  init() {
-    fun f() {
-      print "not a method";
-    }
+class A {
+  method() {
+    print "A";
+  }
 
-    this.field = f;
+  bar() {
+    print "bar";
   }
 }
 
-var oops = Oops();
-oops.field();
+class B < A {
+  method() {
+    var closure = super.method;
+    closure(); // Prints "A".
+    super.bar();
+  }
+}
+
+var b = B();
+b.method();

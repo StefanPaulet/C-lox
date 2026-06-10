@@ -303,6 +303,12 @@ static InterpretResult invoke(ObjString* name, int argCount) {
     return invokeFromClass(instance->class, name, argCount);
 }
 
+static InterpretResult resolveSuper(ObjString* name) {
+    ObjClass* superclass = AS_CLASS(pop());
+
+    return bindMethod(superclass, name);
+}
+
 static InterpretResult run() {
     CallFrame* frame = &vm.frames[vm.frameCount - 1];
 #define READ_BYTE() (*frame->ip++)
@@ -479,6 +485,20 @@ static InterpretResult run() {
                 frame = &vm.frames[vm.frameCount - 1];
                 break;
             }
+            case OP_SUPER_INVOKE:
+            case OP_SUPER_INVOKE_LONG: {
+                ObjString* method;
+                if (instruction == OP_SUPER_INVOKE) {
+                    method = READ_STRING();
+                } else {
+                    method = READ_LONG_STRING();
+                }
+                int argCount = READ_BYTE();
+                ObjClass* superClass = AS_CLASS(pop());
+                RETURN_IF_ERR(invokeFromClass(superClass, method, argCount));
+                frame = &vm.frames[vm.frameCount - 1];
+                break;
+            }
             case OP_CLOSURE: {
                 ObjFunction* function = AS_FUNCTION(READ_CONSTANT());
                 ObjClosure* closure = newClosure(function);
@@ -525,6 +545,25 @@ static InterpretResult run() {
             }
             case OP_CLASS_LONG: {
                 push(OBJ_VAL(newClass(READ_LONG_STRING())));
+                break;
+            }
+            case OP_INHERIT: {
+                Value superclass = peek(1);
+                ObjClass* subclass = AS_CLASS(peek(0));
+                if (!IS_CLASS(superclass)) {
+                    runtimeError("Superclass must be a class.");
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                tableAddAll(&AS_CLASS(superclass)->methods, &subclass->methods);
+                pop();
+                break;
+            }
+            case OP_GET_SUPER: {
+                RETURN_IF_ERR(resolveSuper(READ_STRING()));
+                break;
+            }
+            case OP_GET_SUPER_LONG: {
+                RETURN_IF_ERR(resolveSuper(READ_LONG_STRING()));
                 break;
             }
             case OP_GET_PROPERTY: {
