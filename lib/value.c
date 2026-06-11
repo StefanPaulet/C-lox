@@ -31,6 +31,17 @@ void freeValueArray(ValueArray* array) {
 }
 
 void printValue(Value value) {
+#ifdef NAN_BOXING
+    if (IS_BOOL(value)) {
+        printf(AS_BOOL(value) ? "true" : "false");
+    } else if (IS_NIL(value)) {
+        printf("nil");
+    } else if (IS_NUMBER(value)) {
+        printf("%g", AS_NUMBER(value));
+    } else if (IS_OBJ(value)) {
+        printObject(value);
+    }
+#else
     switch (value.type) {
         case VAL_BOOL: {
             printf(AS_BOOL(value) ? "true" : "false");
@@ -50,9 +61,13 @@ void printValue(Value value) {
         }
         default: break;
     }
+#endif
 }
 
 bool valuesEqual(Value fst, Value snd) {
+#ifdef NAN_BOXING
+    return fst == snd;
+#else
     if (fst.type != snd.type) return false;
     switch (fst.type) {
         case VAL_BOOL: return AS_BOOL(fst) == AS_BOOL(snd);
@@ -61,4 +76,5 @@ bool valuesEqual(Value fst, Value snd) {
         case VAL_OBJ: return objectsEqual(fst, snd);
         default: return false;
     }
+#endif
 }

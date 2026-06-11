@@ -13,6 +13,7 @@
 //#define DEBUG_PRINT_CODE
 #define DEBUG_STRESS_GC
 //#define DEBUG_LOG_GC
+#define NAN_BOXING
 
 #define UINT16_COUNT UINT16_MAX
 #define UINT8_COUNT UINT8_MAX

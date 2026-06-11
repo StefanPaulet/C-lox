@@ -12,3 +12,4 @@ add_executable(clox main.c lib/chunk.c lib/memory.c
     lib/object.c
     lib/table.c)
 target_include_directories(clox PUBLIC include)
+target_compile_options(clox PUBLIC "-fno-omit-frame-pointer")
