@@ -915,9 +915,9 @@ static void thisLit(bool canAssign) {
 }
 static void super(bool canAssign) {
     if (currentClass == nullptr) {
-        error("Can't user 'super' outside a class.");
+        error("Can't use 'super' outside of a class.");
     } else if (!currentClass->hasSuperclass) {
-        error("Can't user 'super' in a class without a superclass.");
+        error("Can't use 'super' in a class with no superclass.");
     }
 
     consume(TOKEN_DOT, "Expect '.' after 'super'.");

@@ -105,7 +105,7 @@ static InterpretResult add() {
 
 static bool call(ObjClosure* closure, int argCount) {
     if (argCount != closure->function->arity) {
-        runtimeError("Expected %d arguments, but got %d.", closure->function->arity, argCount);
+        runtimeError("Expected %d arguments but got %d.", closure->function->arity, argCount);
         return false;
     }
 
@@ -242,7 +242,7 @@ static InterpretResult bindMethod(ObjClass* class, ObjString* name) {
 static InterpretResult getProperty(ObjString* name) {
     Value top = peek(0);
     if (!IS_INSTANCE(top)) {
-        runtimeError("Only instances have properties.");
+        runtimeError("Only instances have fields.");
         return INTERPRET_RUNTIME_ERROR;
     }
 
@@ -259,7 +259,7 @@ static InterpretResult getProperty(ObjString* name) {
 static InterpretResult setProperty(ObjString* name) {
     Value top = peek(1);
     if (!IS_INSTANCE(top)) {
-        runtimeError("Only instances have properties.");
+        runtimeError("Only instances have fields.");
         return INTERPRET_RUNTIME_ERROR;
     }
 
@@ -280,7 +280,7 @@ static void defineMethod(ObjString* name) {
 static InterpretResult invokeFromClass(ObjClass* class, ObjString* methodName, int argCount) {
     Value method;
     if (!tableGet(&class->methods, methodName, &method)) {
-        runtimeError("Undefined property %s.", methodName->chars);
+        runtimeError("Undefined property '%s'.", methodName->chars);
         return INTERPRET_RUNTIME_ERROR;
     }
     return call(AS_CLOSURE(method), argCount) ? INTERPRET_OK : INTERPRET_RUNTIME_ERROR;

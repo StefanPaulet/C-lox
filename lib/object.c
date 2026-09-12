@@ -157,7 +157,7 @@ void printObject(Value value) {
             break;
         }
         case OBJ_CLASS: {
-            printf("class %s", AS_CLASS(value)->name->chars);
+            printf("%s", AS_CLASS(value)->name->chars);
             break;
         }
         case OBJ_CLOSURE: {
