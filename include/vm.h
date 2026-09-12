@@ -28,6 +28,8 @@ typedef struct {
 
     Table globalNames;
     ValueArray globalVals;
+    ValueArray globalVarNames;
+
     Table strings;
     ObjUpvalue* openUpvalues;
     Obj* objects;

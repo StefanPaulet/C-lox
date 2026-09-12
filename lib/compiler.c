@@ -177,6 +177,7 @@ static int identifierConstant(Token const* name, bool isConstant) {
     }
     tableSet(&vm.globalNames, string, NUMBER_VAL((double)vm.globalVals.size));
     writeValueArray(&vm.globalVals, EMPTY_VAL);
+    writeValueArray(&vm.globalVarNames, OBJ_VAL(copyString(name->start, name->length)));
     return vm.globalVals.size - 1;
 }
 static bool identifiersEqual(Token const* a, Token const* b) {

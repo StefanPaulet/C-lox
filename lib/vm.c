@@ -55,6 +55,7 @@ static void defineNative(char const* name, int expArgCount, NativeFn function) {
     push(OBJ_VAL(copyString(name, (int)strlen(name))));
     push(OBJ_VAL(newNative(expArgCount, function)));
     writeValueArray(&vm.globalVals, vm.stack[1]);
+    writeValueArray(&vm.globalVarNames, vm.stack[0]);
     tableSet(&vm.globalNames, AS_STRING(vm.stack[0]), NUMBER_VAL(vm.globalVals.size - 1));
     pop();
     pop();
@@ -208,7 +209,8 @@ static InterpretResult ternary() {
 static InterpretResult getGlobal(uint32_t globalIdx) {
     Value value = vm.globalVals.values[globalIdx];
     if (IS_EMPTY(value)) {
-        runtimeError("Undefined variable.");
+        Value varName = vm.globalVarNames.values[globalIdx];
+        runtimeError("Undefined variable '%s'.", AS_STRING(varName)->chars);
         return INTERPRET_RUNTIME_ERROR;
     }
     push(value);
@@ -220,7 +222,8 @@ static void defineGlobal(uint32_t globalIdx) {
 static InterpretResult setGlobal(uint32_t globalIdx) {
     Value value = vm.globalVals.values[globalIdx];
     if (IS_EMPTY(value)) {
-        runtimeError("Undefined variable.");
+        Value varName = vm.globalVarNames.values[globalIdx];
+        runtimeError("Undefined variable '%s'.", AS_STRING(varName)->chars);
         return INTERPRET_RUNTIME_ERROR;
     }
     vm.globalVals.values[globalIdx] = peek(0);
@@ -242,7 +245,7 @@ static InterpretResult bindMethod(ObjClass* class, ObjString* name) {
 static InterpretResult getProperty(ObjString* name) {
     Value top = peek(0);
     if (!IS_INSTANCE(top)) {
-        runtimeError("Only instances have fields.");
+        runtimeError("Only instances have properties.");
         return INTERPRET_RUNTIME_ERROR;
     }
 
