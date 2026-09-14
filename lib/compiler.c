@@ -759,7 +759,7 @@ static void classDeclaration() {
         defineVariable(0);
 
     ClassCompiler classCompiler;
-    classCompiler.enclosing = &classCompiler;
+    classCompiler.enclosing = currentClass;
     classCompiler.hasSuperclass = false;
     currentClass = &classCompiler;
 

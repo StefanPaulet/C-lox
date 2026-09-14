@@ -512,7 +512,7 @@ static InterpretResult run() {
                     if (isLocal) {
                         closure->upvalues[idx] = captureUpvalue(frame->slots + index);
                     } else {
-                        closure->upvalues[idx] = frame->closure->upvalues[idx];
+                        closure->upvalues[idx] = frame->closure->upvalues[index];
                     }
                 }
                 break;

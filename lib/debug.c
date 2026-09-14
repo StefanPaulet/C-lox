@@ -93,6 +93,7 @@ static int invokeInstruction(char const* name, Chunk const* chunk, int offset, b
                    (chunk->code[offset + 1]);
     offset = offset + (isLong ? 4 : 2);
     uint8_t argCount = chunk->code[offset];
+    offset++;
     printf("%-16s (%d args) %4d '", name, argCount, constant);
     printValue(chunk->constants.values[constant]);
     printf("'\n");

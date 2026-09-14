@@ -1,7 +1,17 @@
-class Foo {
-  method() {
-    print method; // expect runtime error: Undefined variable 'method'.
-  }
+class Base {
+  toString() { return "Base"; }
 }
 
-Foo().method();
+class Derived < Base {
+  getClosure() {
+    fun closure() {
+      return super.toString();
+    }
+    return closure;
+  }
+
+  toString() { return "Derived"; }
+}
+
+var closure = Derived().getClosure();
+print closure(); // expect: Base
