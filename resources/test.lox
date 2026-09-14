@@ -1,17 +1,11 @@
-class Base {
-  toString() { return "Base"; }
-}
-
-class Derived < Base {
-  getClosure() {
-    fun closure() {
-      return super.toString();
-    }
-    return closure;
+class Foo {
+  init() {
+    print "init";
+    return;
+    print "nope";
   }
-
-  toString() { return "Derived"; }
 }
 
-var closure = Derived().getClosure();
-print closure(); // expect: Base
+var foo = Foo(); // expect: init
+print foo.init(); // expect: init
+// expect: Foo instance

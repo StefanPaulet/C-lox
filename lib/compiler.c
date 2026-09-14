@@ -640,11 +640,11 @@ static void continueStatement() {
 static void returnStatement() {
     if (current->type == TYPE_SCRIPT) {
         error("Can't return from top-level code.");
-    } else if (current->type == TYPE_INITIALIZER) {
-        error("Can't return a value from an initializer.");
     }
     if (match(TOKEN_SEMICOLON)) {
         emitReturn();
+    } else if (current->type == TYPE_INITIALIZER) {
+        error("Can't return a value from an initializer.");
     } else {
         expression();
         consume(TOKEN_SEMICOLON, "Expect ';' after return value.");
