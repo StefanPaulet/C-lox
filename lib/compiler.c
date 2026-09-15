@@ -50,7 +50,7 @@ typedef struct Compiler {
     ObjFunction* function;
     FunctionType type;
 
-    Local locals[UINT16_COUNT];
+    Local locals[UINT8_COUNT];
     int localCount;
     int scopeDepth;
     LoopInfo loopInfo;
@@ -232,7 +232,7 @@ static int resolveUpvalue(Compiler* compiler, Token const* name) {
     return -1;
 }
 static void addLocal(Token name, bool isConstant) {
-    if (current->localCount == UINT16_COUNT) {
+    if (current->localCount == UINT8_COUNT) {
         error("Too many local variables in function.");
         return;
     }
