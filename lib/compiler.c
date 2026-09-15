@@ -197,9 +197,9 @@ static int resolveLocal(Compiler const* compiler, Token const* name) {
     return -1;
 }
 static int addUpvalue(Compiler* compiler, uint8_t index, bool isLocal) {
-    uint8_t upvalueCount = compiler->function->upvalueCount;
+    int upvalueCount = compiler->function->upvalueCount;
 
-    for (uint8_t i = 0; i < upvalueCount; i++) {
+    for (int i = 0; i < upvalueCount; i++) {
         Upvalue* upvalue = &compiler->upvalues[i];
         if (upvalue->index == index && upvalue->isLocal == isLocal) {
             return i;
