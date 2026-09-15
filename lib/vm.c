@@ -110,11 +110,11 @@ static bool call(ObjClosure* closure, int argCount) {
         return false;
     }
 
-    CallFrame* frame = &vm.frames[vm.frameCount++];
     if (vm.frameCount == FRAMES_MAX) {
         runtimeError("Stack overflow.");
         return false;
     }
+    CallFrame* frame = &vm.frames[vm.frameCount++];
 
     frame->closure = closure;
     frame->ip = closure->function->chunk.code;

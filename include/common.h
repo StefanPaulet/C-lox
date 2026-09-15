@@ -15,6 +15,7 @@
 //#define DEBUG_LOG_GC
 #define NAN_BOXING
 
+#define UINT24_COUNT ((UINT16_MAX << 8) | UINT8_MAX)
 #define UINT16_COUNT UINT16_MAX
 #define UINT8_COUNT UINT8_MAX
 

@@ -299,6 +299,10 @@ static void emitConstantOps(OpCode shortCode, OpCode longCode, int constant) {
 }
 static void emitConstant(Value value) {
     int constant = addConstant(currentChunk(), value);
+    if (constant > UINT24_COUNT) {
+        error("Too many constants in one chunk.");
+        return;
+    }
     emitConstantOps(OP_CONSTANT, OP_LONG_CONSTANT, constant);
 }
 static int emitJump(uint8_t instruction) {
