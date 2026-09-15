@@ -60,7 +60,7 @@ static void defineNative(char const* name, int expArgCount, NativeFn function) {
     pop();
     pop();
 }
-static Value clockNative(int argCount, Value* args) {
+static Value clockNative([[maybe_unused]] int argCount, [[maybe_unused]] Value* args) {
     return NUMBER_VAL((double) clock() / CLOCKS_PER_SEC);
 }
 static Value classHasFieldNative(int argCount, Value* args) {
@@ -68,7 +68,7 @@ static Value classHasFieldNative(int argCount, Value* args) {
     if (!IS_INSTANCE(args[0])) return BOOL_VAL(false);
     if (!IS_STRING(args[1])) return BOOL_VAL(false);
     ObjInstance* instance = AS_INSTANCE(args[0]);
-    ObjString* field = AS_STRING(args[1]);
+    ObjString const* field = AS_STRING(args[1]);
 
     Value dummy;
     return BOOL_VAL(tableGet(&instance->fields, field, &dummy));
@@ -185,7 +185,7 @@ static ObjUpvalue* captureUpvalue(Value* local) {
 
     return createdUpvalue;
 }
-static void closeUpvalues(Value* last) {
+static void closeUpvalues(Value const* last) {
     while (vm.openUpvalues != nullptr && vm.openUpvalues->location >= last) {
         ObjUpvalue* upvalue = vm.openUpvalues;
         upvalue->closed = *upvalue->location;

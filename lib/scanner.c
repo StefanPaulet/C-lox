@@ -126,6 +126,7 @@ static TokenType identifierType() {
                     default: break;
                 }
             }
+            break;
         }
         case 'd': return checkKeyword(1, 6, "efault", TOKEN_DEFAULT);
         case 'e': return checkKeyword(1, 3, "lse", TOKEN_ELSE);
@@ -153,6 +154,7 @@ static TokenType identifierType() {
                     default: break;
                 }
             }
+            break;
         }
         case 't': {
             if (scanner.current - scanner.start > 1) {
@@ -165,13 +167,11 @@ static TokenType identifierType() {
             break;
         }
         case 'v': {
-            if (scanner.current - scanner.start > 2) {
-                if (*(scanner.start + 1) == 'a') {
-                    switch (*(scanner.start + 2)) {
-                        case 'l': return checkKeyword(3, 0, "", TOKEN_VAL);
-                        case 'r': return checkKeyword(3, 0, "", TOKEN_VAR);
-                        default: break;
-                    }
+            if (scanner.current - scanner.start > 2 && *(scanner.start + 1) == 'a') {
+                switch (*(scanner.start + 2)) {
+                    case 'l': return checkKeyword(3, 0, "", TOKEN_VAL);
+                    case 'r': return checkKeyword(3, 0, "", TOKEN_VAR);
+                    default: break;
                 }
             }
             break;

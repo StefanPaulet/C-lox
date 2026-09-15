@@ -77,7 +77,7 @@ static int closureInstruction(char const* name, Chunk const* chunk, int offset, 
     printf("'\n");
 
     offset = offset + (isLong ? 4 : 2);
-    ObjFunction* function = AS_FUNCTION(chunk->constants.values[constant]);
+    ObjFunction const* function = AS_FUNCTION(chunk->constants.values[constant]);
     for (int idx = 0; idx < function->upvalueCount; ++idx) {
         bool isLocal = chunk->code[offset++];
         int index = chunk->code[offset++];

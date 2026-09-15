@@ -175,7 +175,7 @@ static int identifierConstant(Token const* name, bool isConstant) {
     if (tableGet(&vm.globalNames, string, &val)) {
         return (int)AS_NUMBER(val);
     }
-    tableSet(&vm.globalNames, string, NUMBER_VAL((double)vm.globalVals.size));
+    tableSet(&vm.globalNames, string, NUMBER_VAL(vm.globalVals.size));
     writeValueArray(&vm.globalVals, EMPTY_VAL);
     writeValueArray(&vm.globalVarNames, OBJ_VAL(copyString(name->start, name->length)));
     return vm.globalVals.size - 1;
@@ -200,7 +200,7 @@ static int addUpvalue(Compiler* compiler, uint8_t index, bool isLocal) {
     int upvalueCount = compiler->function->upvalueCount;
 
     for (int i = 0; i < upvalueCount; i++) {
-        Upvalue* upvalue = &compiler->upvalues[i];
+        Upvalue const* upvalue = &compiler->upvalues[i];
         if (upvalue->index == index && upvalue->isLocal == isLocal) {
             return i;
         }
@@ -517,7 +517,9 @@ static void forStatement() {
 
     consume(TOKEN_LEFT_PAREN, "Expect '(' after 'for'.");
 
-    if (match(TOKEN_SEMICOLON)) {}
+    if (match(TOKEN_SEMICOLON)) {
+        //empty on purpose, signals for without initial statement
+    }
     else if (match(TOKEN_VAR) || match(TOKEN_VAL)) {
         varDeclaration();
     } else {
@@ -815,14 +817,14 @@ static void declaration() {
 static void expression() {
     parsePrecedence(PREC_ASSIGNMENT);
 }
-static void ternary(bool canAssign) {
+static void ternary([[maybe_unused]] bool canAssign) {
     parsePrecedence(PREC_ASSIGNMENT);
     consume(TOKEN_COLON, "Expect ':' after the true branch of conditional operator");
     parsePrecedence(PREC_ASSIGNMENT);
 
     emitByte(OP_TERNARY);
 }
-static void and_(bool canAssign) {
+static void and_([[maybe_unused]] bool canAssign) {
     int endJump = emitJump(OP_JUMP_IF_FALSE);
 
     emitByte(OP_POP);
@@ -830,7 +832,7 @@ static void and_(bool canAssign) {
 
     patchJump(endJump);
 }
-static void or_(bool canAssign) {
+static void or_([[maybe_unused]] bool canAssign) {
     int elseJump = emitJump(OP_JUMP_IF_FALSE);
     int endJump = emitJump(OP_JUMP);
 
@@ -840,7 +842,7 @@ static void or_(bool canAssign) {
     parsePrecedence(PREC_OR);
     patchJump(endJump);
 }
-static void binary(bool canAssign) {
+static void binary([[maybe_unused]] bool canAssign) {
     TokenType operatorType = parser.previous.type;
     ParseRule const* rule = getRule(operatorType);
     parsePrecedence((Precedence)(rule->precedence + 1));
@@ -859,7 +861,7 @@ static void binary(bool canAssign) {
         default: return;
     }
 }
-static void unary(bool canAssign) {
+static void unary([[maybe_unused]] bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
     parsePrecedence(PREC_UNARY);
@@ -870,7 +872,7 @@ static void unary(bool canAssign) {
         default: return;
     }
 }
-static void call(bool canAssign) {
+static void call([[maybe_unused]] bool canAssign) {
     uint8_t argCount = argumentList();
     emitBytes(OP_CALL, argCount);
 }
@@ -889,17 +891,17 @@ static void dot(bool canAssign) {
         emitConstantOps(OP_GET_PROPERTY, OP_GET_PROPERTY_LONG, name);
     }
 }
-static void number(bool canAssign) {
+static void number([[maybe_unused]] bool canAssign) {
     double value = strtod(parser.previous.start, nullptr);
     emitConstant(NUMBER_VAL(value));
 }
-static void string(bool canAssign) {
+static void string([[maybe_unused]] bool canAssign) {
     emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
 }
 static void variable(bool canAssign) {
     namedVariable(parser.previous, canAssign);
 }
-static void literal(bool canAssign) {
+static void literal([[maybe_unused]] bool canAssign) {
     switch (parser.previous.type) {
         case TOKEN_NIL: emitByte(OP_NIL); break;
         case TOKEN_TRUE: emitByte(OP_TRUE); break;
@@ -907,18 +909,18 @@ static void literal(bool canAssign) {
         default: return;
     }
 }
-static void grouping(bool canAssign) {
+static void grouping([[maybe_unused]] bool canAssign) {
     expression();
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
-static void thisLit(bool canAssign) {
+static void thisLit([[maybe_unused]] bool canAssign) {
     if (currentClass == nullptr) {
         error("Can't use 'this' outside of a class.");
         return;
     }
     variable(false);
 }
-static void super(bool canAssign) {
+static void super([[maybe_unused]] bool canAssign) {
     if (currentClass == nullptr) {
         error("Can't use 'super' outside of a class.");
     } else if (!currentClass->hasSuperclass) {

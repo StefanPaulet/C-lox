@@ -61,13 +61,13 @@ static void freeObject(Obj* object) {
     }
 }
 
-static void markValueArray(ValueArray* valArray) {
+static void markValueArray(ValueArray const* valArray) {
     for (int idx = 0; idx < valArray->size; ++idx) {
         markValue(valArray->values[idx]);
     }
 }
 static void markRoots() {
-    for (Value* slot = vm.stack; slot < vm.stackTop; ++slot) {
+    for (Value const* slot = vm.stack; slot < vm.stackTop; ++slot) {
         markValue(*slot);
     }
     markTable(&vm.globalNames);
@@ -154,6 +154,7 @@ static void blackenObject(Obj* object) {
             ObjInstance* instance = (ObjInstance*)object;
             markObject((Obj*)instance->class);
             markTable(&instance->fields);
+            break;
         }
         case OBJ_UPVALUE: {
             markValue(((ObjUpvalue*)object)->closed);
