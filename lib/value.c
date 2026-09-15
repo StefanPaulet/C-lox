@@ -66,6 +66,8 @@ void printValue(Value value) {
 
 bool valuesEqual(Value fst, Value snd) {
 #ifdef NAN_BOXING
+    if (IS_NUMBER(fst) && IS_NUMBER(snd))
+        return AS_NUMBER(fst) == AS_NUMBER(snd);
     return fst == snd;
 #else
     if (fst.type != snd.type) return false;
